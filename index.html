@@ -1571,7 +1571,7 @@
         const delta = Math.max(1, parseInt(document.getElementById("adjPointsInput").value, 10) || 1);
         const sq = db.squads.find(s => s.id === sid);
         if (!sq) return showToast("Squad сонгоно уу");
-        sq.points = Math.max(0, (sq.points != null ? sq.points : sq.wins * 3) + sign * delta);
+        sq.points = (sq.points || 0) + sign * delta;
         showToast(sq.name + (sign > 0 ? " +" : " -") + delta + " оноо");
         saveData();
       };
@@ -2140,10 +2140,10 @@
       const w = db.squads.find(s => s.id === winId);
       const l = db.squads.find(s => s.id === loseId);
       if (!w || !l) return;
-      w.wins += 1; w.points = (w.points || 0) + 3; l.losses += 1;
+      w.wins += 1; w.points = (w.points || 0) + 1; l.losses += 1; l.points = (l.points || 0) - 1;
       db.matches.unshift({ winId, loseId, winName: w.name, loseName: l.name, mvp });
       document.getElementById("mvpName").value = "";
-      showToast("Дүн бүртгэгдлээ (+3 оноо)");
+      showToast("Дүн бүртгэгдлээ (+1 / -1 оноо)");
       saveData();
     });
     document.getElementById("undoResultBtn").addEventListener("click", () => {
@@ -2151,8 +2151,8 @@
       if (!last) return;
       const w = db.squads.find(s => s.id === last.winId);
       const l = db.squads.find(s => s.id === last.loseId);
-      if (w && w.wins > 0) { w.wins -= 1; w.points = Math.max(0, (w.points || 0) - 3); }
-      if (l && l.losses > 0) l.losses -= 1;
+      if (w && w.wins > 0) { w.wins -= 1; w.points = (w.points || 0) - 1; }
+      if (l && l.losses > 0) { l.losses -= 1; l.points = (l.points || 0) + 1; }
       showToast("Сүүлийн дүн устгагдлаа");
       saveData();
     });
@@ -2430,7 +2430,7 @@
       const rest = sorted.slice(3);
 
       const renderCard = (s, rank) => {
-        const pts = s.points != null ? s.points : s.wins * 3;
+        const pts = s.points || 0;
         const cls = rank === 1 ? "rank-1" : rank === 2 ? "rank-2" : rank === 3 ? "rank-3" : "";
         return `
           <div class="rank-card ${cls}">
@@ -2456,7 +2456,7 @@
 
       restContainer.innerHTML = rest.map((s, i) => {
         const rank = i + 4;
-        const pts = s.points != null ? s.points : s.wins * 3;
+        const pts = s.points || 0;
         return `
           <div class="rest-row">
             <div class="rest-left">
@@ -2731,7 +2731,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     }));
     if (admin) {
       const adj = {};
-      db.squads.forEach(s => adj[s.id] = (s.points || 0) - 3 * played(s.id).w);
+      db.squads.forEach(s => adj[s.id] = (s.points || 0) - played(s.id).w + played(s.id).l);
       add("shared", "shared", { matches: db.matches, bracket: db.bracket, lobbies: db.lobbies, adj }, uid);
     }
     return out;
@@ -2766,7 +2766,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     db.matches = sh.matches || []; db.bracket = sh.bracket || null; db.lobbies = sh.lobbies || {};
     db.squads = of("squad").map(s => {
       const p = played(s.id);
-      return { ...s, members: s.members || [], wins: p.w, losses: p.l, points: Math.max(0, 3 * p.w + (sh.adj?.[s.id] || 0)) };
+      return { ...s, members: s.members || [], wins: p.w, losses: p.l, points: p.w - p.l + (sh.adj?.[s.id] || 0) };
     });
     db.agents = of("agent").reverse(); db.scrimmInvites = of("scrim").reverse();
     const people = of("profile"), me = people.find(p => p.owner === uid);
@@ -2774,7 +2774,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     names = Object.fromEntries(people.map(p => [p.owner, p.name]));
     const sm = await sb.from("asura_squad_members").select("*");
     mem = sm.data || [];
-    if (me) { db.profile = { name: me.name, role: me.role, rank: me.rank, img: me.img }; db.user = me.name; }
+    if (me) { db.profile = { name: me.name, role: me.role, rank: me.rank, img: me.img, bg: me.bg }; db.user = me.name; }
     db.globalChat = []; db.squadChats = {};
     b.data.reverse().forEach(r => {
       const m = clean({ ...r.data, id: r.id, owner: r.owner, mine: r.owner === uid });
@@ -3053,6 +3053,61 @@ const draw = renderAll; renderAll = () => { draw(); drawMore(); };
 const panel = setAdminPanelVisible; setAdminPanelVisible = v => { panel(v); renderAll(); };
 renderAll();
 })();
+</script>
+<style>
+#rankingCards,#rankingRestList,#homeRank,#homeRest{display:none!important}
+.fc-head,.fc{display:grid;grid-template-columns:28px 40px 1fr 48px 40px;gap:8px;align-items:center;padding:10px;text-align:left;width:100%}
+.fc-head{color:#8b9097;font-size:11px;text-transform:uppercase}
+.fc{border:0;border-left:3px solid #33373c;background:#15181b center/cover;color:#f2f3f5;margin-bottom:4px;border-radius:6px;font:inherit}
+.fc.p1{border-color:#ffc53d}.fc.p2{border-color:#c6ccd8}.fc.p3{border-color:#cd7f32}
+.fc .av{width:40px;height:40px}.fc small{display:block;color:#b4b9c0;font-size:11px}.fc>b:last-child{color:#ff5500;text-align:right}
+.lvl{width:30px;height:30px;border-radius:50%;background:#1f1f22;border:3px solid;display:grid;place-items:center;font-weight:700;font-size:12px}
+.prof{background:#1f2225 center/cover!important;min-height:120px;display:flex!important;align-items:center;gap:14px}
+</style>
+<script>
+(() => {
+const $ = id => document.getElementById(id), E = escapeHtml;
+const shade = img => img ? `style="background-image:linear-gradient(90deg,#0c0d0ff2 30%,#0c0d0f99),url('${img}')"` : "";
+const a = document.createElement("div"), b = document.createElement("div");
+$("rankingCards").before(a); $("homeRank").before(b);
+function table() {
+  const list = [...db.squads].sort((x, y) => (y.points || 0) - (x.points || 0) || y.wins - x.wins);
+  const html = '<div class="fc-head"><span>#</span><span></span><span>Squad</span><span>Win%</span><span>Оноо</span></div>' +
+    (list.map((s, i) => {
+      return `<button class="fc p${i + 1}" data-squad="${s.id}" ${shade(s.bg)}><b>${i + 1}</b><span class="av">${s.img ? `<img src="${s.img}" alt="">` : E(s.name[0])}</span>
+        <div><b>${E(s.name)}</b><small>${s.wins} W · ${s.losses} L</small></div>
+        <span>${Math.round(100 * s.wins / (s.wins + s.losses || 1))}%</span><b>${s.points || 0}</b></button>`;
+    }).join("") || '<p class="item-sub">Squad алга.</p>') + '<p class="item-sub">Хожвол +1, хожигдвол −1 оноо.</p>';
+  a.innerHTML = b.innerHTML = html;
+}
+const draw = renderAll; renderAll = () => { draw(); table(); };
+// profile card background in the settings sheet
+const decorate = () => {
+  const card = document.querySelector("#sheet .card");
+  if (!card || card.classList.contains("prof")) return;
+  card.classList.add("prof");
+  if (db.profile.bg) card.style.backgroundImage = `linear-gradient(#0c0d0f66,#0c0d0fcc),url('${db.profile.bg}')`;
+  const btn = document.createElement("button"); btn.className = "x"; btn.innerHTML = "<div><b>Профайлын арын зураг</b></div>";
+  const file = document.createElement("input"); file.type = "file"; file.accept = "image/*";
+  btn.onclick = () => file.click();
+  file.onchange = () => readImageFile(file, img => { if (!img) return; db.profile.bg = img; saveData(); $("openSettingsBtn").click(); });
+  card.after(btn);
+};
+new MutationObserver(decorate).observe($("sheet"), { childList: true });
+renderAll();
+})();
+</script>
+<style>
+#rules{background:#15181b;border:1px solid #272a2e;border-radius:18px;padding:18px;margin-bottom:12px}
+#rules summary{font-weight:700;cursor:pointer}#rules h4{color:#9be22d;margin:16px 0 4px}#rules p{color:#c3c7cd;line-height:1.55;margin:4px 0}
+</style>
+<script>
+document.querySelector("#tab-home .hero").insertAdjacentHTML("afterend", `<details id="rules"><summary>ASURA-ийн албан ёсны дүрэм</summary>
+<h4>1. Оноо ба чансаа</h4><p>1.1. Хожсон баг +1 оноо авч, хожигдсон багаас 1 оноо хасагдана.</p><p>1.2. Чансааг нийт оноогоор эрэмбэлнэ.</p>
+<h4>2. Тоглолтын дүн</h4><p>2.1. Дүнг зөвхөн админ албан ёсоор бүртгэнэ.</p><p>2.2. Баг тус бүр үр дүнгийн дэлгэцийн зургийг нотолгоо болгон ирүүлнэ.</p>
+<h4>3. Багийн бүрэлдэхүүн</h4><p>3.1. Нэг баг 10 хүртэл гишүүнтэй байна.</p><p>3.2. Багийн бүртгэл, гишүүдийн мэдээллийг ахлагч хариуцна.</p>
+<h4>4. Цаг баримтлах</h4><p>4.1. Товлосон цагаас 15 минутаас дээш хоцорсон багийг хожигдсонд тооцно.</p>
+<h4>5. Ёс зүй</h4><p>5.1. Бусдын бүртгэлээр тоглохыг хориглоно.</p><p>5.2. Чатад доромжлол, дарамт, спам бичихгүй.</p></details>`);
 </script>
 </body>
 </html>
