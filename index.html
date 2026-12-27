@@ -2709,6 +2709,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_1z4HC7Fh9BVLE6XMg5BL4Q_6E5Jqw5q";
 if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   let uid = null, admin = false, ready = false, last = new Map(), queue = Promise.resolve(), timer, channel, mem = [], names = {};
+  window.ASURA_ALLOWED = sid => allowed(sid);
   const mine = sid => db.squads.some(s => s.id === sid && s.owner === uid);
   const allowed = sid => mine(sid) || mem.some(m => m.squad === sid && m.uid === uid && m.ok);
   const copy = o => JSON.parse(JSON.stringify(o));
@@ -3213,13 +3214,166 @@ document.querySelectorAll("#rules h4").forEach((h, i) => {
 (() => {
   const card = document.getElementById("squadListContainer").closest(".card");
   const hero = document.querySelector("#tab-home .hero .btn");
+  const create = document.getElementById("homeSquadName").closest(".card");
   const draw = renderAll;
   renderAll = () => {
     draw();
-    const inSquad = db.squads.some(s => s.id === db.joinedSquadId || (window.ASURA_UID && s.owner === window.ASURA_UID));
+    // own squad, or a membership the captain has approved (viewing a squad does not count)
+    const inSquad = db.squads.some(s => window.ASURA_UID ? (s.owner || window.ASURA_UID) === window.ASURA_UID || window.ASURA_ALLOWED?.(s.id) : s.id === db.joinedSquadId);
+    create.style.display = inSquad ? "none" : "";
     card.style.display = inSquad ? "none" : "";
     hero.textContent = inSquad ? "Миний squad" : "Squad-д нэгдэх";
   };
+  renderAll();
+})();
+</script>
+<style>
+#tab-chat{animation:none!important;transform:none!important}
+#chatThreadView:not([style*="none"]){position:fixed;inset:0;height:100dvh;z-index:500;background:#0c0d0f;display:flex!important;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.mm .bb a{color:#fff;font-weight:700;text-decoration:underline}
+#chatThreadView .convo-topbar{margin:0;padding:10px 12px;border-bottom:1px solid #23262a}
+#backToThreadsBtn{background:none!important;border:0!important;color:#0a84ff;font-size:32px}
+#chatThreadView #chatMessages{flex:1;min-height:0;height:auto!important;max-height:none!important;overflow-y:auto;background:none!important;border:0!important;border-radius:0!important;margin:0;padding:12px 10px;display:flex;flex-direction:column;gap:2px}
+.mm{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.mm.cont{margin-top:0}.mm.me{justify-content:flex-end}
+.mm .dot{width:28px;height:28px;border-radius:50%;background:#2c2f34;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}.mm.hasnext .dot{visibility:hidden}
+.mm .col{max-width:75%;display:flex;flex-direction:column;align-items:flex-start}.mm.me .col{align-items:flex-end}
+.mm small{color:#8b9097;font-size:11px;margin:0 10px 3px}
+.mm .bb{background:#26282c;color:#fff;padding:9px 13px;border-radius:19px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.mm.me .bb{background:linear-gradient(180deg,#1e9bff,#0a6cff)}
+.mm img{max-width:100%;border-radius:16px;display:block}
+.mm-time{align-self:center;color:#70757d;font-size:11px;margin:10px 0 0}
+#chatThreadView .chat-composer{margin:6px 10px 10px;background:#1c1e22!important;border:0!important;flex:none}
+#chatThreadView #chatText{min-width:0;background:none;border:0}
+#chatThreadView #chatCamBtn{background:#0a84ff!important}
+#chatThreadView #sendChatBtn{background:none!important;box-shadow:none!important;color:#0a84ff!important;font-size:24px;padding:0 10px;min-width:0;width:auto}
+</style>
+<script>
+(() => {
+const $ = id => document.getElementById(id), E = escapeHtml;
+$("sendChatBtn").textContent = "➤"; $("sendChatBtn").setAttribute("aria-label", "Илгээх");
+$("chatText").placeholder = "Мессеж бичих...";
+let shown = "";
+renderThreadView = () => {
+  const all = getThreads(), t = all.find(x => x.id === activeThreadId) || all[0];
+  if (!t) return;
+  $("convoAvatar").textContent = t.name.charAt(0).toUpperCase();
+  $("convoTitle").textContent = t.name; $("convoSub").textContent = t.sub || "";
+  const box = $("chatMessages"), list = t.messages || [];
+  const stick = shown !== t.id || box.scrollHeight - box.scrollTop - box.clientHeight < 80 || list.at(-1)?.mine;
+  shown = t.id;
+  let lastTime = "";
+  box.innerHTML = list.map((m, i) => {
+    const same = x => x && x.mine === m.mine && x.sender === m.sender;
+    const time = m.time !== lastTime && !same(list[i - 1]) ? `<div class="mm-time">${E(m.time || "")}</div>` : ""; lastTime = m.time;
+    return `${time}<div class="mm ${m.mine ? "me" : ""} ${same(list[i - 1]) ? "cont" : ""} ${same(list[i + 1]) ? "hasnext" : ""}">
+      ${m.mine ? "" : `<span class="dot">${E((m.sender || "?")[0].toUpperCase())}</span>`}
+      <div class="col">${!m.mine && !same(list[i - 1]) ? `<small>${E(m.sender)}</small>` : ""}${m.text ? `<div class="bb">${E(m.text).replace(/https:\/\/meet\.ffmuc\.net\/[\w#.=-]+/g, u => `<a href="${u}" target="_blank" rel="noopener">Дуудлагад нэгдэх</a>`)}</div>` : ""}${m.img ? `<img src="${m.img}" alt="Илгээсэн зураг">` : ""}</div></div>`;
+  }).join("") || '<div class="chat-empty">Мессеж алга. Эхний мессежээ бичээрэй.</div>';
+  if (stick) box.scrollTop = box.scrollHeight;
+};
+const draw = renderAll;
+renderAll = () => { draw(); if ($("chatThreadView").style.display !== "none") renderThreadView(); };
+})();
+</script>
+<style>body.convo .bottom-nav,body.convo .app-header{display:none!important}#chatMessages>:first-child{margin-top:auto}</style>
+<script>
+(() => {
+  const tab = document.getElementById("tab-chat"), view = document.getElementById("chatThreadView");
+  const sync = () => document.body.classList.toggle("convo", view.style.display !== "none" && getComputedStyle(tab).display !== "none");
+  const watch = new MutationObserver(sync);
+  [tab, view].forEach(el => watch.observe(el, { attributes: true, attributeFilter: ["class", "style"] }));
+  sync();
+})();
+</script>
+<style>
+#call{position:fixed;inset:0;z-index:9500;background:#000;display:none;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#call header,#ring{display:flex;align-items:center;gap:10px;padding:10px 14px}#call header b{flex:1}#call iframe{flex:1;border:0;width:100%}
+#call header a{color:#8b9097;font-size:13px}#call header button,#ring button{border:0;border-radius:99px;padding:10px 16px;font:inherit;font-weight:700;color:#fff;background:#e5383b}
+#ring{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);z-index:9600;background:#22252a;border-radius:18px;display:none;box-shadow:0 10px 30px #000a}#ring span{flex:1}#ring .yes{background:#22a559}
+</style>
+<script>
+(() => {
+  const HOST = "meet.ffmuc.net"; // нэвтрэхгүйгээр өрөө нээдэг нийтийн Jitsi сервер
+  const call = document.createElement("div"), ring = document.createElement("div"); call.id = "call"; ring.id = "ring"; document.body.append(call, ring);
+  const pattern = new RegExp("https://" + HOST.replaceAll(".", "\\.") + "/(asura-([0-9a-z]+)-[0-9a-f]+)(#[\\w.=&-]*)?");
+  const fresh = (m, ms) => { const f = (m.text || "").match(pattern); return f && Date.now() - parseInt(f[2], 36) < ms ? f : null; };
+  const open = url => {
+    ring.style.display = "none";
+    const full = url.split("#")[0] + "#config.disableDeepLinking=true&config.prejoinConfig.enabled=false&userInfo.displayName=" + encodeURIComponent(JSON.stringify(db.profile.name || "Тоглогч")) + (url.includes("VideoMuted") ? "&config.startWithVideoMuted=true" : "");
+    call.innerHTML = `<header><b>Дуудлага</b><a href="${full}" target="_blank" rel="noopener">Тусад нь нээх</a><button type="button">Дуусгах</button></header><iframe src="${full}" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
+    call.style.display = "flex";
+    call.querySelector("button").onclick = () => { call.innerHTML = ""; call.style.display = "none"; };
+  };
+  document.querySelectorAll("#chatThreadView .convo-actions button").forEach((btn, i) => {
+    const video = i === 1;
+    btn.removeAttribute("onclick"); btn.setAttribute("aria-label", video ? "Видео дуудлага" : "Дуут дуудлага");
+    btn.onclick = () => {
+      const all = getThreads(), t = all.find(x => x.id === activeThreadId) || all[0];
+      const found = [...(t.messages || [])].reverse().map(m => fresh(m, 90 * 60000)).find(Boolean);
+      if (found) return open(found[0]);
+      const room = "asura-" + Date.now().toString(36) + "-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+      const url = "https://" + HOST + "/" + room + (video ? "" : "#config.startWithVideoMuted=true");
+      pushChatMessage((video ? "📹 Видео" : "📞 Дуут") + " дуудлага эхэллээ " + url, "");
+      if (getThreads().find(x => x.id === t.id)?.messages?.some(m => (m.text || "").includes(room))) open(url);
+    };
+  });
+  document.getElementById("chatMessages").addEventListener("click", e => {
+    const a = e.target.closest("a"); if (a && pattern.test(a.href)) { e.preventDefault(); open(a.href); }
+  });
+  // squad чатад шинэ дуудлага ирвэл сайт нээлттэй байгаа гишүүдэд мэдэгдэнэ
+  const rung = new Set();
+  const listen = () => Object.values(db.squadChats || {}).flat().forEach(m => {
+    const f = !m.mine && fresh(m, 60000);
+    if (!f || rung.has(f[1]) || call.style.display === "flex") return;
+    rung.add(f[1]);
+    ring.innerHTML = `<span><b>${escapeHtml(m.sender)}</b><br>залгаж байна…</span><button type="button">Татгалзах</button><button type="button" class="yes">Хариулах</button>`;
+    ring.style.display = "flex";
+    const [no, yes] = ring.querySelectorAll("button");
+    no.onclick = () => ring.style.display = "none"; yes.onclick = () => open(f[0]);
+    setTimeout(() => ring.style.display = "none", 45000);
+  });
+  const draw = renderAll; renderAll = () => { draw(); listen(); };
+})();
+</script>
+<style>
+.old-search{display:none!important}
+#addCard .row{display:contents}
+#addCard .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#addCard label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9aa0aa;min-width:0}
+#addCard label.wide,#addCard #addMemberBtn,#addCard #pick{grid-column:1/-1}
+#addCard .field{width:100%!important;min-width:0;box-sizing:border-box;margin:0}
+#addCard #addMemberBtn{width:100%;padding:14px}
+#pick{display:flex;gap:8px;overflow-x:auto}#pick button{flex:none;display:flex;align-items:center;gap:8px;background:#1f2225;color:#f2f3f5;border:1px solid #30343a;border-radius:99px;padding:6px 14px 6px 6px;font:inherit}
+#pick i{width:28px;height:28px;border-radius:50%;background:#9be22d;color:#0c0d0f;display:grid;place-items:center;font-style:normal;font-weight:700}
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), E = escapeHtml;
+  const card = $("memName").closest(".card"); card.id = "addCard";
+  $("playerSearchInput").closest(".card").classList.add("old-search");
+  const grid = document.createElement("div"); grid.className = "grid2";
+  const pick = document.createElement("div"); pick.id = "pick";
+  const wrap = (id, text, wide) => {
+    const l = document.createElement("label"); if (wide) l.className = "wide";
+    l.append(text, $(id)); grid.append(l);
+  };
+  grid.append(pick);
+  wrap("memName", "Тоглоомын нэр", true); wrap("memRole", "Role"); wrap("memAge", "Нас"); wrap("memRank", "High rank"); wrap("memHero", "Main hero");
+  grid.append($("addMemberBtn"));
+  card.querySelectorAll(".row").forEach(r => r.remove());
+  card.querySelector("h3")?.after(grid);
+  // registered players, without yourself and people already in the squad
+  const suggest = () => {
+    const squad = db.squads.find(s => s.id === db.joinedSquadId) || db.squads[0];
+    const skip = new Set([db.profile.name, db.user, ...(squad?.members || []).map(m => m.name)].map(n => (n || "").toLowerCase()));
+    const typed = $("memName").value.trim().toLowerCase();
+    const names = [...new Set(db.accounts || [])].filter(n => n && !skip.has(n.toLowerCase()) && n.toLowerCase().includes(typed)).slice(0, 10);
+    pick.innerHTML = names.map(n => `<button type="button" data-name="${E(n)}"><i>${E(n[0].toUpperCase())}</i>${E(n)}</button>`).join("");
+    pick.style.display = names.length ? "" : "none";
+  };
+  $("memName").addEventListener("input", suggest);
+  pick.onclick = e => { const b = e.target.closest("[data-name]"); if (b) { $("memName").value = b.dataset.name; suggest(); } };
+  const draw = renderAll; renderAll = () => { draw(); suggest(); };
   renderAll();
 })();
 </script>
