@@ -3072,13 +3072,16 @@ const a = document.createElement("div"), b = document.createElement("div");
 $("rankingCards").before(a); $("homeRank").before(b);
 function table() {
   const list = [...db.squads].sort((x, y) => (y.points || 0) - (x.points || 0) || y.wins - x.wins);
-  const html = '<div class="fc-head"><span>#</span><span></span><span>Squad</span><span>Win%</span><span>Оноо</span></div>' +
-    (list.map((s, i) => {
-      return `<button class="fc p${i + 1}" data-squad="${s.id}" ${shade(s.bg)}><b>${i + 1}</b><span class="av">${s.img ? `<img src="${s.img}" alt="">` : E(s.name[0])}</span>
-        <div><b>${E(s.name)}</b><small>${s.wins} W · ${s.losses} L</small></div>
-        <span>${Math.round(100 * s.wins / (s.wins + s.losses || 1))}%</span><b>${s.points || 0}</b></button>`;
-    }).join("") || '<p class="item-sub">Squad алга.</p>') + '<p class="item-sub">Хожвол +1, хожигдвол −1 оноо.</p>';
-  a.innerHTML = b.innerHTML = html;
+  const art = (s, fallback) => s.bg ? `style="background-image:linear-gradient(#0000 45%,#000b),url('${s.bg}')"` : `style="background-color:${fallback}"`;
+  const top = list.slice(0, 3).map((s, i) => `<button class="pod n${i + 1}" data-squad="${s.id}" ${art(s, i < 2 ? "#14b8a0" : "#e8102e")}>
+    <b class="no">${i + 1}</b>${s.img ? `<img src="${s.img}" alt="">` : `<span class="ini">${E(s.name[0])}</span>`}
+    <strong>${E(s.name)}</strong><small>${s.points || 0} оноо · ${s.wins}W ${s.losses}L</small></button>`).join("");
+  const colors = ["#e8102e", "#ff7a00", "#3d14ff", "#4b8dff", "#2b2b2b", "#0b1a55"];
+  const rows = list.slice(3).map((s, i) => `<button class="row" data-squad="${s.id}"><b class="no">${i + 4}</b><strong>${E(s.name)}</strong>
+    <span ${s.bg ? `style="background-image:linear-gradient(90deg,#14141d,#0003),url('${s.bg}')"` : `style="background:linear-gradient(90deg,#14141d,${colors[i % 6]} 45%)"`}>
+    ${s.points || 0} оноо ${s.img ? `<img src="${s.img}" alt="">` : ""}</span></button>`).join("");
+  a.innerHTML = b.innerHTML = (list.length ? `<div class="podium">${top}</div>${rows}` : '<p class="item-sub">Squad алга.</p>') +
+    '<p class="item-sub">Хожвол +1, хожигдвол −1 оноо.</p><button class="btn secondary" onclick="document.getElementById(\'openSettingsBtn\').click()">Багийн зураг оруулах (ахлагч)</button>';
 }
 const draw = renderAll; renderAll = () => { draw(); table(); };
 // profile card background in the settings sheet
@@ -3108,6 +3111,83 @@ document.querySelector("#tab-home .hero").insertAdjacentHTML("afterend", `<detai
 <h4>3. Багийн бүрэлдэхүүн</h4><p>3.1. Нэг баг 10 хүртэл гишүүнтэй байна.</p><p>3.2. Багийн бүртгэл, гишүүдийн мэдээллийг ахлагч хариуцна.</p>
 <h4>4. Цаг баримтлах</h4><p>4.1. Товлосон цагаас 15 минутаас дээш хоцорсон багийг хожигдсонд тооцно.</p>
 <h4>5. Ёс зүй</h4><p>5.1. Бусдын бүртгэлээр тоглохыг хориглоно.</p><p>5.2. Чатад доромжлол, дарамт, спам бичихгүй.</p></details>`);
+</script>
+<style>
+.podium{display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:end;background:#14141d;padding-top:14px;margin-bottom:8px}
+.pod{border:0;background:center/cover;color:#fff;height:250px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font:inherit;position:relative;min-width:0}
+.pod.n1{order:2;height:290px}.pod.n2{order:1}.pod.n3{order:3}
+.pod .no{position:absolute;top:0;left:8px;font:700 58px Oswald,sans-serif;font-style:italic;text-shadow:0 2px 8px #000a}
+.pod img,.pod .ini{width:78px;height:78px;border-radius:50%;object-fit:cover;margin:auto 0;border:3px solid #fff}
+.pod .ini{display:grid;place-items:center;font-size:30px;background:#14141d}
+.pod strong{font:italic 700 21px Oswald,sans-serif;text-transform:uppercase;max-width:100%;overflow-wrap:anywhere;text-shadow:0 2px 6px #000}.pod small{font-size:11px;text-shadow:0 1px 4px #000}
+.row{display:grid;grid-template-columns:36px 1fr 42%;align-items:center;gap:8px;width:100%;background:#14141d;border:0;color:#fff;padding:0;margin-bottom:5px;text-align:left;font:inherit;min-height:48px}
+.row .no{text-align:center;font-style:italic}.row strong{text-transform:uppercase;overflow-wrap:anywhere}
+.row span{height:100%;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-right:8px;background:center/cover;font-weight:700;text-shadow:0 1px 4px #000}
+.row span img{width:34px;height:34px;border-radius:50%;object-fit:cover}
+</style>
+<style>
+.grp{width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:14px}.grp th{background:#e9ecec;color:#111;font-size:11px;padding:5px;text-align:center}
+.grp td{background:#8d9593;color:#0c0d0f;padding:9px 6px;border-bottom:1px solid #0c0d0f;text-align:center;font-weight:700}.grp tr.up td{background:#12b394}.grp td:first-child{text-align:left;overflow-wrap:anywhere}
+.gh{font:700 22px Oswald,sans-serif;color:#cdeea0}#league .btn{margin:4px 4px 4px 0}#count{color:#9be22d;font-weight:700;margin-bottom:12px;text-align:center}
+</style>
+<script>
+(() => {
+const $ = id => document.getElementById(id), E = escapeHtml;
+const box = document.createElement("div"); box.id = "league"; $("tab-tournaments").append(box);
+const data = () => ({ paid: [], lm: [], pay: "", ...(db.bracket || {}) });
+const put = patch => { db.bracket = { ...(db.bracket || {}), ...patch }; saveData(); };
+const team = id => db.squads.find(s => s.id === id);
+const own = () => db.squads.find(s => window.ASURA_UID ? (s.owner || window.ASURA_UID) === window.ASURA_UID : s.id === db.joinedSquadId);
+const groups = () => { const g = [[], [], [], []]; data().paid.filter(team).slice(0, 16).forEach((id, i) => g[i % 4].push(id)); return g; };
+function drawLeague() {
+  const d = data(), admin = adminPanelVisible, me = own();
+  const mine = !me ? "" : d.paid.includes(me.id) ? "✓ Танай баг лигт орсон" : (me.cups || []).includes("league") ? "Төлбөр баталгаажихыг хүлээж байна" : "";
+  const tables = groups().map((ids, g) => {
+    if (!ids.length) return "";
+    const rows = ids.map(id => {
+      const w = d.lm.filter(m => m[0] === id).length, l = d.lm.filter(m => m[1] === id).length;
+      return { s: team(id), w, l, p: w - l };
+    }).sort((a, b) => b.p - a.p || b.w - a.w);
+    return `<div class="gh">GROUP ${"ABCD"[g]}</div><table class="grp"><tr><th>Баг</th><th>W - L</th><th>PTS</th></tr>${rows.map((r, i) =>
+      `<tr class="${i < 2 ? "up" : ""}"><td>${E(r.s.name)}</td><td>${r.w} - ${r.l}</td><td>${r.p}</td></tr>`).join("")}</table>`;
+  }).join("");
+  const waiting = db.squads.filter(s => (s.cups || []).includes("league") && !d.paid.includes(s.id));
+  const pairs = groups().flatMap((ids, g) => ids.flatMap(a => ids.filter(b => b !== a).map(b => [a, b, "ABCD"[g]])));
+  box.innerHTML = `<div class="h">ASURA лиг</div><div class="card"><b>Бүртгэлийн хураамж: 5,000₮ / баг</b>
+    <p class="item-sub">16 баг, 4 групп. Групп бүрийн эхний 2 баг шалгарна.</p>
+    <p class="item-sub">${d.pay ? "Төлбөр: " + E(d.pay) : "Төлбөрийн мэдээллийг админ удахгүй оруулна."}</p>
+    <p class="item-sub">${mine}</p><button class="btn" data-act="join">Лигт бүртгүүлэх</button></div>
+    ${tables || '<p class="item-sub">Одоогоор баталгаажсан баг алга.</p>'}
+    ${admin ? `<div class="card"><b>Админ</b><br><button class="btn secondary" data-act="pay">Төлбөрийн мэдээлэл бичих</button>
+      ${waiting.map(s => `<button class="btn" data-act="ok" data-id="${s.id}">${E(s.name)}: 5,000₮ төлсөн</button>`).join("")}
+      <select id="lgPair">${pairs.map(([a, b, g]) => `<option value="${a} ${b}">${g}: ${E(team(a).name)} хожсон, ${E(team(b).name)}</option>`).join("")}</select>
+      <button class="btn" data-act="win">Дүн бүртгэх</button><button class="btn secondary" data-act="undo">Сүүлийн дүн устгах</button></div>` : ""}`;
+}
+box.onclick = e => {
+  const { act, id } = e.target.dataset, d = data();
+  if (!act) return;
+  if (act === "join") {
+    const me = own();
+    if (!me) return showToast("Зөвхөн squad-ийн ахлагч бүртгүүлнэ");
+    if ((me.cups || []).includes("league")) return showToast("Бүртгэл илгээгдсэн байна");
+    if (d.paid.length >= 16) return showToast("Лиг дүүрсэн");
+    me.cups = [...(me.cups || []), "league"]; showToast("Хүсэлт илгээлээ. Төлбөрөө төлнө үү"); return saveData();
+  }
+  if (!adminPanelVisible) return;
+  if (act === "ok" && d.paid.length < 16) put({ paid: [...d.paid, id] });
+  if (act === "pay") { const v = prompt("Төлбөр хүлээн авах мэдээлэл:", d.pay); if (v !== null) put({ pay: v.slice(0, 200) }); }
+  if (act === "win" && $("lgPair").value) put({ lm: [...d.lm, $("lgPair").value.split(" ")] });
+  if (act === "undo") put({ lm: d.lm.slice(0, -1) });
+};
+const count = document.createElement("div"); count.id = "count"; $("rules").before(count);
+const tick = () => {
+  const m = Math.floor((new Date("2026-12-28T19:00:00+08:00") - Date.now()) / 60000);
+  count.textContent = m > 0 ? `⏳ Шинэ жилийн цом: ${Math.floor(m / 1440)} өдөр ${Math.floor(m / 60) % 24} цаг ${m % 60} мин` : "";
+};
+tick(); setInterval(tick, 30000);
+const draw = renderAll; renderAll = () => { draw(); drawLeague(); };
+renderAll();
+})();
 </script>
 </body>
 </html>
