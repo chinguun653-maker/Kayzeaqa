@@ -2983,5 +2983,76 @@ renderAll = () => {
 renderAll(); switchTab("home");
 })();
 </script>
+<style>
+#rankingRestList .rest-row,#homeRest .rest-row{display:flex;justify-content:space-between;align-items:center;background:#15181b;border:1px solid #272a2e;border-radius:16px;padding:14px;margin-top:10px}
+#memberGrid{display:grid!important;grid-template-columns:1fr 1fr;gap:10px}
+.mem{text-align:center;padding:14px 8px!important;margin:0!important}.mem .av{margin:6px auto;width:72px;height:72px}.mem i{font-style:normal;color:#b6ee5c;display:block}.mem small{display:block;color:#9aa0aa;margin:6px 0}.mem .btn{margin-top:8px;width:90%}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 14px}.slots button{background:#1c1f22;border:0;border-radius:12px;color:#f2f3f5;padding:14px 6px;font:inherit}.slots button.win{background:#9be22d;color:#0c0d0f;font-weight:700}
+</style>
+<script>
+(() => {
+const $ = id => document.getElementById(id), E = escapeHtml;
+const make = (cls, html = "") => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; };
+const squadNow = () => db.squads.find(s => s.id === db.joinedSquadId) || db.squads[0];
+const isOwner = s => s && (s.owner || window.ASURA_UID) === window.ASURA_UID;
+const head = make("card"); $("memberGrid").before(head);
+head.onclick = e => {
+  const s = squadNow();
+  if (!e.target.dataset.disband || !isOwner(s) || !confirm(s.name + " squad-ийг тараах уу? Буцаах боломжгүй.")) return;
+  db.squads = db.squads.filter(q => q.id !== s.id); db.joinedSquadId = null;
+  saveData(); $("sqBack").click(); showToast("Squad тарлаа");
+};
+$("homeRank").after(make("", '<div id="homeRest"></div>'));
+const arena = $("tab-arena");
+const title = (inner, text) => $(inner).closest(".card").before(make("h", text));
+title("scrimmOpponentSelect", "Тоглох урилга"); title("historySquadFilter", "Тоглолтын түүх");
+const tree = make(""); arena.append(tree);
+$("bracketView").closest(".card").style.display = "none";
+$("recordResultBtn").addEventListener("click", () => {
+  const m = db.matches[0];
+  if (m && !m.date) { m.date = new Date().toLocaleDateString("sv").replaceAll("-", "."); saveData(); }
+});
+const teams = (cup, i, w) => i < 4
+  ? [0, 1].map(k => db.squads.filter(s => (s.cups || []).includes(cup))[2 * i + k]?.id)
+  : [w[(i - 4) * 2], w[(i - 4) * 2 + 1]];
+const winners = cup => {
+  const w = [], saved = db.bracket?.[cup] || {};
+  for (let i = 0; i < 7; i++) w[i] = saved[i] && teams(cup, i, w).includes(saved[i]) ? saved[i] : null;
+  return w;
+};
+const name = id => db.squads.find(s => s.id === id)?.name;
+tree.onclick = e => {
+  const { cup, m, id } = e.target.dataset;
+  if (!id || !adminPanelVisible) return;
+  db.bracket = db.bracket || {};
+  db.bracket[cup] = { ...db.bracket[cup], [m]: id }; saveData();
+};
+function drawMore() {
+  const s = squadNow(), own = isOwner(s), members = s?.members || [];
+  head.innerHTML = s ? `<span class="av">${s.img ? `<img src="${s.img}" alt="">` : E(s.name[0])}</span>
+    <div class="h">${E(s.name)}</div><p class="item-sub">${members.length}/10 гишүүн · хожил ${s.wins} · хожигдол ${s.losses}</p>
+    ${own ? '<button class="btn secondary" data-disband="1">Squad тараах</button>' : ""}` : "Squad алга";
+  $("memberGrid").innerHTML = members.map((m, i) => `<div class="card mem"><i>${i ? "Гишүүн" : "Ахлагч"}</i>
+    <span class="av" onclick="openPlayerProfile('${m.id}')">${m.img ? `<img src="${m.img}" alt="">` : E(m.name[0])}</span><b>${E(m.name)}</b>
+    <i>High rank: ${E(m.rank || "—")}</i><small>${E(m.role || "—")} · ${m.age ? E(m.age) + " нас" : "нас —"}</small><small>Main Hero</small><b>${E(m.hero || "—")}</b>
+    ${own ? `<button class="btn secondary" onclick="editMember('${m.id}')">Засах</button><button class="btn secondary" onclick="pickMemberPhoto('${m.id}')">Зураг солих</button>${i ? `<button class="btn danger" onclick="removeMember('${m.id}')">Хасах</button>` : ""}` : ""}</div>`).join("");
+  ["memName", "playerSearchInput"].forEach(id => $(id).closest(".card").style.display = own && (id !== "memName" || members.length < 10) ? "" : "none");
+  $("homeRest").innerHTML = $("rankingRestList").innerHTML;
+  const f = $("historySquadFilter").value;
+  $("arenaHistory").innerHTML = db.matches.filter(m => !f || f === "ALL" || m.winId === f || m.loseId === f)
+    .map(m => `<p>${E(m.date || "")} · ${E(m.winName)} хожсон, ${E(m.loseName)} хожигдсон${m.mvp ? " · MVP: " + E(m.mvp) : ""}</p>`).join("") || '<p class="hint">Одоогоор түүх алга.</p>';
+  tree.innerHTML = '<div class="h">Тэмцээний шатлал</div><p class="item-sub">Админ хожсон багийг дарж ахиулна.</p>' +
+    [["ny", "Шинэ жилийн цом"], ["weekly", "Долоо хоногийн лиг"]].map(([cup, label]) => {
+      const w = winners(cup);
+      const round = (t, from, to) => `<i style="color:#b6ee5c;font-style:normal">${t}</i><div class="slots">${Array.from({ length: to - from }, (_, k) => from + k)
+        .flatMap(i => teams(cup, i, w).map(id => `<button class="${id && w[i] === id ? "win" : ""}" data-cup="${cup}" data-m="${i}" data-id="${id || ""}">${E(name(id) || "—")}</button>`)).join("")}</div>`;
+      return `<div class="card"><b>${label} · bracket</b><br>${round("1/4 финал", 0, 4)}${round("Хагас финал", 4, 6)}${round("Финал", 6, 7)}<span class="item-sub">Аварга: ${E(name(w[6]) || "тодроогүй")}</span></div>`;
+    }).join("");
+}
+const draw = renderAll; renderAll = () => { draw(); drawMore(); };
+const panel = setAdminPanelVisible; setAdminPanelVisible = v => { panel(v); renderAll(); };
+renderAll();
+})();
+</script>
 </body>
 </html>
