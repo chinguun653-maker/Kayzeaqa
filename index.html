@@ -3377,5 +3377,33 @@ renderAll = () => { draw(); if ($("chatThreadView").style.display !== "none") re
   renderAll();
 })();
 </script>
+<style>
+body{background:#111213!important}.app-header,#chatThreadView{background:#111213!important}
+.card,.x{background:#191a1c!important;border:1px solid #2a2c2f!important;border-radius:20px!important}
+.h{font:800 22px Inter,sans-serif!important;text-transform:none!important}.h::before{content:""!important}
+.x{margin-bottom:12px}
+.x:has(+.x){margin-bottom:0!important;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;border-bottom-width:0!important}
+.x+.x{border-top-left-radius:0!important;border-top-right-radius:0!important;border-top-color:transparent!important;background-image:linear-gradient(#2a2c2f,#2a2c2f)!important;background-size:calc(100% - 32px) 1px!important;background-position:top center!important;background-repeat:no-repeat!important}
+#sheet>div{background:#111213!important}#sheet .x{padding:17px 16px}#sheet .x b{font-weight:500}
+#sheet .x[data-a]::before{width:24px;text-align:center;filter:grayscale(1) brightness(1.6)}
+#sheet [data-a=pic]::before{content:"👤"}#sheet [data-a=logo]::before{content:"🛡"}#sheet [data-a=bg]::before{content:"🖼"}#sheet [data-a=name]::before{content:"🎮"}#sheet [data-a=mail]::before{content:"✉️"}#sheet [data-a=pass]::before{content:"🔒"}#sheet [data-a=out]::before{content:"🚪"}
+#sheet [data-a=out] b{color:#ff453a}#sheet .x:not([data-a])::before{content:"🌄";width:24px;text-align:center;filter:grayscale(1) brightness(1.6)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);background:#191a1c;border:1px solid #2a2c2f;border-radius:20px;text-align:center;padding:6px 8px}
+.stats div{padding:14px 2px}.stats div:nth-child(n+4){border-top:1px solid #2a2c2f}.stats b{display:block;font:800 24px Inter,sans-serif}.stats small{color:#85888d}.stats .g{color:#5fd07f}
+</style>
+<script>
+(() => {
+  const sheet = document.getElementById("sheet");
+  new MutationObserver(() => {
+    const body = sheet.firstElementChild;
+    if (!body || body.querySelector(".stats")) return;
+    const s = db.squads.find(q => window.ASURA_UID ? (q.owner || window.ASURA_UID) === window.ASURA_UID || window.ASURA_ALLOWED?.(q.id) : q.id === db.joinedSquadId);
+    if (!s) return;
+    const place = [...db.squads].sort((a, b) => (b.points || 0) - (a.points || 0) || b.wins - a.wins).indexOf(s) + 1;
+    const cell = (v, t, c = "") => `<div><b class="${c}">${v}</b><small>${t}</small></div>`;
+    body.insertAdjacentHTML("beforeend", `<div class="h">Статистик</div><div class="stats">${cell(s.points || 0, "Оноо", "g")}${cell(s.wins, "Хожил")}${cell(s.losses, "Хожигдол")}${cell("#" + place, "Байр")}${cell((s.members || []).length, "Гишүүн")}${cell(Math.round(100 * s.wins / (s.wins + s.losses || 1)) + "%", "Winrate")}</div>`);
+  }).observe(sheet, { childList: true });
+})();
+</script>
 </body>
 </html>
