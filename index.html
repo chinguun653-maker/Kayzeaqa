@@ -3405,5 +3405,154 @@ body{background:#111213!important}.app-header,#chatThreadView{background:#111213
   }).observe(sheet, { childList: true });
 })();
 </script>
+<style>
+.convo-actions{display:flex!important;gap:6px}.convo-actions button{background:none!important;border:0!important;color:#0a84ff;width:42px!important;height:42px!important;display:grid;place-items:center}
+.mm .bb.cc{background:#26282c!important;border-radius:18px;padding:12px;width:230px;max-width:100%}
+.cc .top{display:flex;gap:12px;align-items:center}.cc i{width:42px;height:42px;border-radius:50%;background:#3a3d42;display:grid;place-items:center;flex:none}.cc.live i{background:#22a559}
+.cc b{display:block}.cc small{margin:0;color:#9aa0aa;font-size:12px}
+.mm .bb.cc a{display:block;text-align:center;text-decoration:none;background:#3a3d42;border-radius:10px;padding:10px;margin-top:10px}.mm .bb.cc.live a{background:#0a84ff}
+</style>
+<script>
+(() => {
+  const phone = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>';
+  const cam = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m16 10 6-3.500v11L16 14z"/></svg>';
+  document.querySelectorAll("#chatThreadView .convo-actions button").forEach((b, i) => b.innerHTML = i ? cam : phone);
+  const draw = renderThreadView;
+  renderThreadView = () => {
+    draw();
+    document.querySelectorAll("#chatMessages .bb").forEach(bb => {
+      const a = bb.querySelector('a[href*="meet.ffmuc.net/asura-"]');
+      if (!a) return;
+      const video = !a.href.includes("VideoMuted");
+      const live = Date.now() - parseInt(a.href.match(/asura-([0-9a-z]+)-/)[1], 36) < 90 * 60000;
+      bb.className = "bb cc" + (live ? " live" : "");
+      bb.innerHTML = `<div class="top"><i>${video ? cam : phone}</i><div><b>${video ? "Видео" : "Дуут"} дуудлага</b><small>${live ? "Нэгдэх боломжтой" : "Дууссан"}</small></div></div>`;
+      if (live) { a.textContent = "Нэгдэх"; bb.append(a); }
+    });
+  };
+})();
+</script>
+<style>
+#feed{position:fixed;left:0;right:0;top:0;bottom:var(--nav,70px);z-index:400;background:#000;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#feed header{display:flex;align-items:center;justify-content:center;gap:22px;padding:12px;position:relative}
+#feed header button{background:none;border:0;color:#8b9097;font:700 17px Inter,sans-serif}#feed header .on{color:#fff;border-bottom:2px solid #fff}
+#feed header #newPost{position:absolute;right:12px;color:#9be22d;font-size:30px;line-height:1}
+#list{flex:1;overflow-y:auto;min-height:0}#list.reels{scroll-snap-type:y mandatory}
+.post{background:#191a1c;margin-bottom:8px}.post .who,.acts{display:flex;align-items:center;gap:10px;padding:10px 14px}.who b{flex:1}.who small{display:block;color:#85888d;font-weight:400}
+.post p,.reel p{margin:0;padding:0 14px 10px;overflow-wrap:anywhere}.post img,.post video{width:100%;max-height:70vh;object-fit:contain;background:#000;display:block}
+.acts button{background:none;border:0;color:#cfd2d6;font:inherit;padding:6px 8px}.acts .liked{color:#ff2d55}
+.reel{height:100%;scroll-snap-align:start;position:relative}.reel video{width:100%;height:100%;object-fit:contain}
+.reel .info{position:absolute;left:0;right:64px;bottom:8px;text-shadow:0 1px 4px #000}.reel .info b{display:block;padding:0 14px 6px}
+.reel .acts{position:absolute;right:4px;bottom:20px;flex-direction:column;text-shadow:0 1px 4px #000}.reel .acts button{font-size:15px}
+#talk{position:fixed;inset:0;z-index:800;background:#000a;display:none;align-items:flex-end}#talk>div{background:#191a1c;width:100%;max-height:75%;display:flex;flex-direction:column;border-radius:20px 20px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+#talk .rows{overflow-y:auto;min-height:80px}#talk p{margin:8px 0;overflow-wrap:anywhere}#talk form{display:flex;gap:8px}#talk input{flex:1;min-width:0;background:#26282c;border:0;border-radius:99px;color:#fff;padding:11px 14px}
+.bottom-nav button{min-width:0;font-size:9.5px!important;padding-left:0!important;padding-right:0!important}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, make = id => { const d = document.createElement("div"); d.id = id; document.body.append(d); return d; };
+  const feed = make("feed"), talk = make("talk"), nav = document.querySelector("nav.bottom-nav");
+  feed.innerHTML = '<header><button data-mode="post" class="on">Пост</button><button data-mode="reel">Reels</button><button id="newPost" aria-label="Шинэ пост">+</button></header><div id="list"></div>';
+  const list = feed.querySelector("#list"), file = document.createElement("input"); file.type = "file"; file.accept = "image/*,video/*";
+  const open = document.createElement("button"); open.type = "button"; open.dataset.feed = 1; open.innerHTML = '<span style="font-size:20px">▶</span><span>Feed</span>';
+  nav.insertBefore(open, nav.children[2]); nav.style.gridTemplateColumns = "repeat(6,minmax(0,1fr))";
+  let before = null;
+  let mode = "post", posts = [], names = {}, watcher;
+  const sb = () => window.ASURA_SB, me = () => window.ASURA_UID;
+  const url = p => sb().storage.from("asura-media").getPublicUrl(p.media).data.publicUrl;
+  const who = id => names[id] || "Тоглогч";
+  const can = owner => owner === me() || adminPanelVisible;
+
+  async function load() {
+    if (!sb()) return list.innerHTML = '<p style="padding:20px">Feed үзэхийн тулд нэвтэрнэ үү.</p>';
+    const [a, b] = await Promise.all([
+      sb().from("asura_posts").select("*, asura_likes(uid), asura_comments(id)").order("created", { ascending: false }).limit(30),
+      sb().from("asura_items").select("owner,data").eq("kind", "profile")]);
+    if (a.error) return list.innerHTML = `<p style="padding:20px">Ачаалж чадсангүй: ${E(a.error.message)}</p>`;
+    posts = a.data; names = Object.fromEntries((b.data || []).map(r => [r.owner, r.data.name]));
+    draw();
+  }
+  const acts = p => { const liked = p.asura_likes.some(l => l.uid === me());
+    return `<div class="acts"><button data-like="${p.id}" class="${liked ? "liked" : ""}">♥ ${p.asura_likes.length}</button><button data-talk="${p.id}">💬 ${p.asura_comments.length}</button>${can(p.owner) ? `<button data-del="${p.id}" aria-label="Устгах">🗑</button>` : ""}</div>`; };
+  function draw() {
+    watcher?.disconnect();
+    const reel = mode === "reel", shown = reel ? posts.filter(p => p.kind === "video") : posts, top = list.scrollTop;
+    list.className = reel ? "reels" : "";
+    list.innerHTML = shown.map(p => reel
+      ? `<div class="reel"><video src="${E(url(p))}#t=0.1" loop playsinline preload="metadata"></video><div class="info"><b>${E(who(p.owner))}</b><p>${E(p.caption)}</p></div>${acts(p)}</div>`
+      : `<div class="post"><div class="who"><span class="av" style="width:40px;height:40px">${E(who(p.owner)[0])}</span><b>${E(who(p.owner))}<small>${new Date(p.created).toLocaleDateString("sv")}</small></b></div><p>${E(p.caption)}</p>${p.kind === "video" ? `<video src="${E(url(p))}#t=0.1" controls playsinline preload="metadata"></video>` : `<img src="${E(url(p))}" alt="" loading="lazy">`}${acts(p)}</div>`
+    ).join("") || `<p style="padding:30px;text-align:center">${reel ? "Reel" : "Пост"} алга. + дарж эхнийхийг нь тавиарай.</p>`;
+    list.scrollTop = top;
+    if (reel) { watcher = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause()), { threshold: .7 });
+      list.querySelectorAll("video").forEach(v => { watcher.observe(v); v.onclick = () => v.paused ? v.play() : v.pause(); }); }
+  }
+  function close() { feed.style.display = "none"; watcher?.disconnect(); list.innerHTML = ""; open.classList.remove("active"); }
+  open.onclick = () => { document.documentElement.style.setProperty("--nav", nav.offsetHeight + "px"); feed.style.display = "flex"; before = nav.querySelector("button.active:not([data-feed])") || before; before?.classList.remove("active"); open.classList.add("active"); load(); };
+  nav.addEventListener("click", e => { if (open.contains(e.target)) return; close(); if (!nav.querySelector("button.active")) before?.classList.add("active"); });
+
+  async function upload(f) {
+    const video = f.type.startsWith("video/");
+    if (f.size > 30 * 1048576 && video) return showToast("Видео 30MB-аас бага байх ёстой");
+    const caption = prompt("Тайлбар (хоосон байж болно):", ""); if (caption === null) return;
+    showToast("Байршуулж байна, түр хүлээнэ үү…");
+    let body = f;
+    if (!video) {
+      const img = await createImageBitmap(f).catch(() => null); if (!img) return showToast("Зураг уншигдсангүй");
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      body = await new Promise(done => c.toBlob(done, "image/jpeg", .8));
+    }
+    const type = video ? f.type : "image/jpeg", ext = { "video/quicktime": "mov", "video/webm": "webm", "video/mp4": "mp4" }[type] || "jpg";
+    const path = `${me()}/${Date.now()}.${ext}`, store = sb().storage.from("asura-media");
+    const up = await store.upload(path, body, { contentType: type, cacheControl: "31536000" });
+    if (up.error) return showToast("Байршуулж чадсангүй: " + up.error.message);
+    const ins = await sb().from("asura_posts").insert({ caption: caption.slice(0, 500), media: path, kind: video ? "video" : "image" });
+    if (ins.error) { await store.remove([path]); return showToast("Нийтэлж чадсангүй: " + ins.error.message); }
+    showToast("Нийтлэгдлээ"); load();
+  }
+  file.onchange = () => { if (file.files[0]) upload(file.files[0]); file.value = ""; };
+
+  async function comments(id) {
+    const { data, error } = await sb().from("asura_comments").select("*").eq("post", id).order("created");
+    if (error) return showToast("Сэтгэгдэл ачаалж чадсангүй");
+    talk.innerHTML = `<div><b>Сэтгэгдэл</b><div class="rows">${data.map(c => `<p><b>${E(who(c.owner))}</b> ${E(c.text)} ${can(c.owner) ? `<a data-cdel="${c.id}" style="color:#ff6b6b">устгах</a>` : ""}</p>`).join("") || "<p>Сэтгэгдэл алга.</p>"}</div><form><input maxlength="300" placeholder="Сэтгэгдэл бичих…"><button class="btn sm">Илгээх</button></form></div>`;
+    talk.style.display = "flex";
+    talk.querySelector("form").onsubmit = async e => {
+      e.preventDefault(); const text = e.target.querySelector("input").value.trim(); if (!text) return;
+      const r = await sb().from("asura_comments").insert({ post: id, text });
+      if (r.error) return showToast("Илгээж чадсангүй");
+      await comments(id); load();
+    };
+    talk.onclick = async e => {
+      if (e.target === talk) return talk.style.display = "none";
+      const c = e.target.dataset.cdel; if (!c) return;
+      await sb().from("asura_comments").delete().eq("id", c); await comments(id); load();
+    };
+  }
+  let busy = false;
+  feed.addEventListener("click", async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    const { mode: m, like, talk: tk, del } = t.dataset;
+    if (m) { mode = m; feed.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b === t)); list.scrollTop = 0; return draw(); }
+    if (!sb()) return;
+    if (t.id === "newPost") return file.click();
+    if (tk) return comments(tk);
+    if (like && !busy) {
+      busy = true;
+      const p = posts.find(x => x.id === like), has = p.asura_likes.some(l => l.uid === me());
+      const q = sb().from("asura_likes"), r = await (has ? q.delete().eq("post", like).eq("uid", me()) : q.insert({ post: like }));
+      busy = false;
+      if (r.error) return showToast("Амжилтгүй");
+      p.asura_likes = has ? p.asura_likes.filter(l => l.uid !== me()) : [...p.asura_likes, { uid: me() }];
+      t.classList.toggle("liked", !has); t.textContent = "♥ " + p.asura_likes.length;
+    }
+    if (del && confirm("Энэ постыг устгах уу?")) {
+      const p = posts.find(x => x.id === del), r = await sb().from("asura_posts").delete().eq("id", del).select("id");
+      if (r.error || !r.data.length) return showToast("Устгаж чадсангүй");
+      await sb().storage.from("asura-media").remove([p.media]); load();
+    }
+  });
+})();
+</script>
 </body>
 </html>
