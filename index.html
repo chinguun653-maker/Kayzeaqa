@@ -2774,7 +2774,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     names = Object.fromEntries(people.map(p => [p.owner, p.name]));
     const sm = await sb.from("asura_squad_members").select("*");
     mem = sm.data || [];
-    if (me) { db.profile = { name: me.name, role: me.role, rank: me.rank }; db.user = me.name; }
+    if (me) { db.profile = { name: me.name, role: me.role, rank: me.rank, img: me.img }; db.user = me.name; }
     db.globalChat = []; db.squadChats = {};
     b.data.reverse().forEach(r => {
       const m = clean({ ...r.data, id: r.id, owner: r.owner, mine: r.owner === uid });
@@ -2798,7 +2798,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
   setAdminPanelVisible = show => panel(show && admin);
 
   async function start(user) {
-    uid = user.id;
+    uid = user.id; window.ASURA_UID = uid; window.ASURA_SB = sb;
     admin = !!(await sb.rpc("asura_is_admin")).data;
     db.profile.name = user.user_metadata.ign || user.email.split("@")[0];
     db.user = db.profile.name;
@@ -2822,7 +2822,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     start(data.user);
   };
   document.getElementById("logoutUserBtn").addEventListener("click", async () => {
-    ready = false; admin = false; mem = []; db.squadChats = {}; localSave(); setAdminPanelVisible(false);
+    ready = false; admin = false; window.ASURA_UID = "-"; mem = []; db.squadChats = {}; localSave(); setAdminPanelVisible(false);
     if (channel) sb.removeChannel(channel);
     await sb.auth.signOut();
   });
@@ -2866,6 +2866,121 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     const ls = document.getElementById("loginScreen");
     ls.style.display = ""; ls.classList.remove("hidden");
   });
+})();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Oswald:wght@700&display=swap" rel="stylesheet">
+<style>
+:root,body.light{--bg:#0c0d0f;--bg-card:#15181b;--bg-elev:#1f2225;--bg-input:#0c0d0f;--text:#f2f3f5;--muted:#9aa0aa;--accent:#9be22d;--accent-bright:#9be22d;--accent-soft:rgba(155,226,45,.14);--border:#272a2e}
+html,body{background:#0c0d0f!important;font-family:Inter,system-ui,sans-serif!important;color:var(--text)}
+body::before,body::after{display:none!important}
+.app-header{background:#0c0d0f!important;border:0!important;box-shadow:none!important}
+#themeToggle{display:none}
+.logo{font:800 26px Inter;letter-spacing:.04em;color:#f2f3f5}.logo b{color:#9be22d;margin-right:10px}
+.card,.x{background:#15181b!important;border:1px solid #272a2e!important;border-radius:18px!important;box-shadow:none!important}
+.btn,.login-btn,.send-round-btn{background:#9be22d!important;color:#0c0d0f!important;box-shadow:none!important;border-radius:10px!important}
+.btn.secondary{background:transparent!important;color:#f2f3f5!important;border:1px solid #33373c!important}
+.btn.danger{background:transparent!important;color:#ff7b81!important;border:1px solid #5a2a2e!important}
+.bottom-nav{background:#14161a!important;border-top:1px solid #272a2e!important}
+.bottom-nav button{color:#9aa0aa!important;background:none!important;box-shadow:none!important}
+.bottom-nav button.active{color:#9be22d!important}
+.h{font:700 24px Oswald,sans-serif;text-transform:uppercase;margin:26px 0 12px}.h::before{content:"/ ";color:#9be22d}
+.hero{padding:30px 22px;margin-bottom:12px;background:radial-gradient(circle at 92% 8%,#3d5716,transparent 55%),repeating-linear-gradient(115deg,#ffffff09 0 2px,transparent 2px 28px),#12150f!important}
+.hero small{color:#9be22d;font-weight:700;letter-spacing:.06em}.hero h1{font:700 38px/1.15 Oswald,sans-serif;margin:12px 0}.hero p{color:#9aa0aa;margin-bottom:18px}
+.x{display:flex;align-items:center;gap:14px;width:100%;text-align:left;color:#f2f3f5;padding:18px;margin-bottom:12px;font:inherit}
+.x>div{flex:1}.x small{display:block;color:#9aa0aa;margin-top:4px}.x::after{content:"›";font-size:24px;color:#9aa0aa}
+.av{width:56px;height:56px;border-radius:50%;background:#1f2225;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}.av img{width:100%;height:100%;object-fit:cover}
+.mini{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#1f2225;font-size:12px;margin:6px -3px 0 0}
+.top3-board{display:grid!important;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end}
+.top3-board .rank-card{min-height:260px;border-radius:18px;grid-column:auto!important}.top3-board .rank-1{order:2;min-height:310px}.top3-board .rank-2{order:1}.top3-board .rank-3{order:3}
+.top3-board .rank-content{flex-direction:column!important;text-align:center}
+#homePortalStats>div:nth-child(4){display:none}#homePortalStats{grid-template-columns:repeat(3,1fr)!important;margin-top:24px}
+.portal-stat-val{color:#9be22d!important;font-family:Oswald}
+#newChatBtn,#chatStoriesRow{display:none!important}
+#sheet{position:fixed;inset:0;z-index:9000;background:#000c;display:none;align-items:flex-end}
+#sheet>div{width:100%;max-height:88%;overflow:auto;background:#15181b;border-radius:26px 26px 0 0;padding:22px 18px 40px}
+</style>
+<script>
+(() => {
+const $ = id => document.getElementById(id), E = escapeHtml;
+const el = (html, cls) => { const d = document.createElement("div"); d.innerHTML = html; if (cls) d.className = cls; return d; };
+const link = (t, sub, to) => `<button class="x" onclick="switchTab('${to}')"><div><b>${t}</b><small>${sub}</small></div></button>`;
+const links = link("Free agents", "Багтай болох тоглогчид", "agents") + link("Тоглолтын талбар", "Урилга, түүх, bracket, MVP", "arena");
+const CUPS = [["ny", "Шинэ жилийн цом", "12/28, 19:00"], ["weekly", "Долоо хоногийн лиг", "Бямба бүр"]];
+$("asuraBrandBtn").innerHTML = '<span class="logo"><b>Λ</b>ASURA</span>';
+
+const home = $("tab-home"), stats = $("homePortalStats"), create = $("homeSquadName").closest(".card");
+home.innerHTML = `<div class="card hero"><small>MLBB МОНГОЛ</small><h1>БАГАА БҮРДҮҮЛ.<br>ЧАНСААГАА АХИУЛ.</h1>
+<p>Squad үүсгэж, бусад багийг урьж тоглоод дүнгээ бүртгүүл.</p>
+<button class="btn" onclick="switchTab('squad')">Squad-д нэгдэх</button> <button class="btn secondary" onclick="switchTab('tournaments')">Тэмцээн үзэх</button></div>
+<div class="h">Мэдээ</div><div class="card"><b>Asura нээлтээ хийлээ</b><p class="item-sub">Squad-аа үүсгээд найзуудаа урь.</p></div>
+<div class="h">Удахгүй болох тэмцээн</div>${CUPS.map(c => link(c[1], c[2] + " · 8 squad", "tournaments")).join("")}${links}
+<div id="homeSquads"></div><div class="h">Squad чансаа</div><div id="homeRank" class="top3-board"></div>`;
+home.append(stats, el("Фэнүүдийн загвар төсөл. Moonton компанитай холбоогүй.", "item-sub"));
+
+const squad = $("tab-squad"), detail = el(""), list = el(links + '<div id="squadRows"></div>');
+detail.append(el('<button class="btn sm secondary" id="sqBack">‹ Буцах</button>'), ...squad.childNodes);
+list.append(create); squad.append(list, detail); detail.style.display = "none";
+const show = d => { detail.style.display = d ? "" : "none"; list.style.display = d ? "none" : ""; };
+$("sqBack").onclick = () => show(false);
+document.querySelector('nav.bottom-nav [data-tab="squad"]').addEventListener("click", () => show(false));
+squad.prepend(...[...squad.children].filter(c => c.querySelector('[data-act]')));
+document.addEventListener("click", e => {
+  const r = e.target.closest("[data-squad]");
+  if (r) { joinSquad(r.dataset.squad); switchTab("squad"); show(true); }
+});
+
+const cups = el(""); $("tab-tournaments").prepend(cups);
+const own = () => db.squads.find(s => window.ASURA_UID ? (s.owner || window.ASURA_UID) === window.ASURA_UID : s.id === db.joinedSquadId);
+cups.onclick = e => {
+  const id = e.target.dataset.cup; if (!id) return;
+  const s = own();
+  if (!s) return showToast("Зөвхөн squad-ийн ахлагч бүртгүүлнэ");
+  if ((s.cups || []).includes(id)) return showToast("Аль хэдийн бүртгүүлсэн");
+  if (db.squads.filter(q => (q.cups || []).includes(id)).length >= 8) return showToast("Бүртгэл дүүрсэн");
+  s.cups = [...(s.cups || []), id]; showToast("Бүртгүүллээ"); saveData();
+};
+
+const sheet = el("<div></div>"); sheet.id = "sheet"; document.body.append(sheet);
+const file = document.createElement("input"); file.type = "file"; file.accept = "image/*";
+const pick = done => { file.value = ""; file.onchange = () => readImageFile(file, img => { if (img) { done(img); saveData(); openSheet(); } }); file.click(); };
+const auth = async change => {
+  if (!window.ASURA_SB) return showToast("Онлайн горимд ажиллана");
+  const { error } = await ASURA_SB.auth.updateUser(change);
+  showToast(error ? "Амжилтгүй: " + error.message : "Хадгалагдлаа. Имэйл солих бол шуудангаа шалгана уу");
+};
+const acts = {
+  pic: ["Профайл зураг", () => pick(img => db.profile.img = img)],
+  logo: ["Багийн зураг (ахлагч)", () => pick(img => own().img = img), 1],
+  bg: ["Картын арын зураг (ахлагч)", () => pick(img => own().bg = img), 1],
+  name: ["Тоглоомын нэр", () => { const v = prompt("Шинэ нэр:", db.profile.name); if (v && v.trim()) { db.profile.name = db.user = v.trim().slice(0, 30); saveData(); openSheet(); } }],
+  mail: ["Имэйл солих", () => { const v = prompt("Шинэ имэйл:"); if (v) auth({ email: v.trim() }); }],
+  pass: ["Нууц үг солих", () => { const v = prompt("Шинэ нууц үг (6+):"); if (v && v.length >= 6) auth({ password: v }); else if (v) showToast("6+ тэмдэгт хэрэгтэй"); }],
+  out: ["Бүртгэлээс гарах", () => { sheet.style.display = "none"; $("logoutUserBtn").click(); switchTab("home"); }]
+};
+const avatar = (img, name) => `<span class="av">${img ? `<img src="${img}" alt="">` : E((name || "?")[0].toUpperCase())}</span>`;
+function openSheet() {
+  const s = own();
+  sheet.innerHTML = `<div><div class="h" style="margin-top:0">Тохиргоо <button class="btn sm secondary" data-a="x" style="float:right">×</button></div>
+  <div class="card">${avatar(db.profile.img, db.profile.name)} <b>${E(db.profile.name || "Зочин")}</b><div class="item-sub">${s ? E(s.name) + " · Ахлагч" : ""}</div></div>
+  ${Object.entries(acts).filter(([, a]) => !a[2] || s).map(([k, a]) => `<button class="x" data-a="${k}"><div><b>${a[0]}</b></div></button>`).join("")}</div>`;
+  sheet.style.display = "flex";
+}
+sheet.onclick = e => {
+  const a = e.target.closest("[data-a]")?.dataset.a;
+  if (e.target === sheet || a === "x") sheet.style.display = "none"; else if (a) acts[a][1]();
+};
+$("openSettingsBtn").removeAttribute("onclick");
+$("openSettingsBtn").onclick = openSheet;
+
+const draw = renderAll;
+renderAll = () => {
+  draw();
+  const rows = db.squads.map(s => `<button class="x" data-squad="${s.id}">${avatar(s.img, s.name)}<div><b>${E(s.name)} · ${(s.members || []).length}/10</b><br>${(s.members || []).slice(0, 5).map(m => `<span class="mini">${E((m.name || "?")[0])}</span>`).join("")}</div></button>`).join("");
+  $("homeSquads").innerHTML = $("squadRows").innerHTML = rows;
+  $("homeRank").innerHTML = $("rankingCards").innerHTML;
+  cups.innerHTML = '<div class="h">Тэмцээн (жишээ)</div>' + CUPS.map(([id, n, t]) => `<div class="card"><b>${n}</b><span class="item-sub" style="float:right">${t}</span><p class="item-sub">Лобби: ${db.squads.filter(s => (s.cups || []).includes(id)).length}/8 squad</p><button class="btn" data-cup="${id}">Squad бүртгүүлэх</button></div>`).join("");
+};
+renderAll(); switchTab("home");
 })();
 </script>
 </body>
