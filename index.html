@@ -1828,12 +1828,12 @@
       if (!file) return cb("");
       const url = URL.createObjectURL(file), im = new Image();
       im.onload = () => {
-        const k = Math.min(1, 720 / Math.max(im.width, im.height));
+        const k = Math.min(1, 480 / Math.max(im.width, im.height));
         const c = document.createElement("canvas");
         c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
         c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        cb(c.toDataURL("image/webp", 0.82));
+        cb(c.toDataURL("image/jpeg", 0.75));
       };
       im.onerror = () => { URL.revokeObjectURL(url); showToast("Зургийн файл уншигдсангүй"); };
       im.src = url;
@@ -2737,18 +2737,18 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     return out;
   }
 
-  async function push(list) {
+  async function push(list, base) {
     const ids = new Set(list.map(x => x.id));
     for (const x of list) {
       const json = JSON.stringify(x.data);
-      if (last.get(x.id) === json) continue;
+      if (last.get(x.id) === json || base.get(x.id) === json) continue;
       const res = last.has(x.id)
         ? await sb.from("asura_items").update({ data: x.data }).eq("id", x.id).select("id")
         : await sb.from("asura_items").insert({ id: x.id, kind: x.kind, data: x.data }).select("id");
-      if (res.error || !res.data.length) { showToast("Хадгалсангүй: эрхгүй эсвэл сүлжээний алдаа"); return schedule(); }
+      if (res.error || !res.data.length) { showToast("Хадгалсангүй (" + x.kind + "): " + (res.error?.message || "эрхгүй")); return schedule(); }
       last.set(x.id, json);
     }
-    for (const id of last.keys()) if (!ids.has(id) && id !== "shared") {
+    for (const id of base.keys()) if (last.has(id) && !ids.has(id) && id !== "shared") {
       const res = await sb.from("asura_items").delete().eq("id", id).select("id");
       if (res.error || !res.data.length) { showToast("Устгах эрхгүй байна"); return schedule(); }
       last.delete(id);
@@ -2782,7 +2782,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
       else (db.squadChats[m.room.slice(6)] ||= []).push(m);
     });
     db.customThreads = [];
-    last = new Map(items().filter(x => x.kind !== "profile" || me).map(x => [x.id, JSON.stringify(x.data)]));
+    last = new Map(items().filter(x => (x.kind !== "profile" || me) && (x.id !== "shared" || a.data.some(r => r.id === "shared"))).map(x => [x.id, JSON.stringify(x.data)]));
     ready = true; localSave();
   }
 
@@ -2791,8 +2791,8 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
   saveData = function () {
     localSave();
     if (!ready) return;
-    const list = items();
-    queue = queue.then(() => push(list)).catch(() => showToast("Сүлжээний алдаа"));
+    const list = items(), base = new Map(last);
+    queue = queue.then(() => push(list, base)).catch(() => showToast("Сүлжээний алдаа"));
   };
   const panel = setAdminPanelVisible;
   setAdminPanelVisible = show => panel(show && admin);
@@ -2822,7 +2822,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     start(data.user);
   };
   document.getElementById("logoutUserBtn").addEventListener("click", async () => {
-    ready = false; admin = false; window.ASURA_UID = "-"; mem = []; db.squadChats = {}; localSave(); setAdminPanelVisible(false);
+    ready = false; admin = false; window.ASURA_UID = "-"; mem = []; db.squadChats = {}; db.joinedSquadId = null; db.profile = { name: "", role: "Jungle", rank: "" }; localSave(); setAdminPanelVisible(false);
     if (channel) sb.removeChannel(channel);
     await sb.auth.signOut();
   });
