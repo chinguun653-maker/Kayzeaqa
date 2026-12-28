@@ -2711,11 +2711,11 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   let uid = null, admin = false, ready = false, last = new Map(), queue = Promise.resolve(), timer, channel, mem = [], names = {};
   window.ASURA_ALLOWED = sid => allowed(sid);
-  const mine = sid => db.squads.some(s => s.id === sid && s.owner === uid);
+  const mine = sid => db.squads.some(s => s.id === sid && (s.owner || uid) === uid);
   const allowed = sid => mine(sid) || mem.some(m => m.squad === sid && m.uid === uid && m.ok);
   const copy = o => JSON.parse(JSON.stringify(o));
   const played = id => ({ w: db.matches.filter(m => m.winId === id).length, l: db.matches.filter(m => m.loseId === id).length });
-  const rooms = () => [["global", db.globalChat], ...Object.entries(db.squadChats).map(([k, v]) => ["squad_" + k, v])];
+  const rooms = () => [["global", db.globalChat], ...Object.entries(db.dms || {}), ...Object.entries(db.squadChats).map(([k, v]) => ["squad_" + k, v])];
 
   function items() {
     const out = [], add = (id, kind, data, owner) => out.push({ id, kind, data: copy(data), owner });
@@ -2761,7 +2761,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
   async function pull() {
     const [a, b] = await Promise.all([
       sb.from("asura_items").select("*").neq("kind", "msg").order("created"),
-      sb.from("asura_items").select("*").eq("kind", "msg").order("created", { ascending: false }).limit(200)
+      sb.from("asura_items").select("*").eq("kind", "msg").order("created", { ascending: false }).limit(500)
     ]);
     if (a.error || b.error) return showToast("Мэдээлэл татаж чадсангүй");
     const of = k => a.data.filter(r => r.kind === k).map(r => clean({ ...r.data, id: r.id, owner: r.owner }));
@@ -2775,13 +2775,15 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     const people = of("profile"), me = people.find(p => p.owner === uid);
     db.accounts = people.map(p => p.name);
     names = Object.fromEntries(people.map(p => [p.owner, p.name]));
+    window.ASURA_NAMES = names;
     const sm = await sb.from("asura_squad_members").select("*");
     mem = sm.data || [];
     if (me) { db.profile = { name: me.name, role: me.role, rank: me.rank, img: me.img, bg: me.bg }; db.user = me.name; }
-    db.globalChat = []; db.squadChats = {};
+    db.globalChat = []; db.squadChats = {}; db.dms = {};
     b.data.reverse().forEach(r => {
       const m = clean({ ...r.data, id: r.id, owner: r.owner, mine: r.owner === uid });
       if (m.room === "global") db.globalChat.push(m);
+      else if (m.room.startsWith("dm_")) (db.dms[m.room] ||= []).push(m);
       else (db.squadChats[m.room.slice(6)] ||= []).push(m);
     });
     db.customThreads = [];
@@ -2825,7 +2827,7 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     start(data.user);
   };
   document.getElementById("logoutUserBtn").addEventListener("click", async () => {
-    ready = false; admin = false; window.ASURA_UID = "-"; mem = []; db.squadChats = {}; db.joinedSquadId = null; db.profile = { name: "", role: "Jungle", rank: "" }; localSave(); setAdminPanelVisible(false);
+    ready = false; admin = false; window.ASURA_UID = "-"; mem = []; db.squadChats = {}; db.dms = {}; db.joinedSquadId = null; db.profile = { name: "", role: "Jungle", rank: "" }; localSave(); setAdminPanelVisible(false);
     if (channel) sb.removeChannel(channel);
     await sb.auth.signOut();
   });
@@ -2841,11 +2843,20 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) (() => {
     saveData();
   };
   const send = pushChatMessage;
-  pushChatMessage = (text, img) => {
-    if ((activeThreadId || "").startsWith("squad_") && !allowed(activeThreadId.slice(6)))
-      return showToast("Ахлагч зөвшөөрсний дараа бичнэ");
-    send(text, img);
+  // squad чатад зөвшөөрөл хүлээлгүй шууд орно
+  const enter = async sid => {
+    if (allowed(sid) || !db.squads.some(q => q.id === sid)) return true;
+    const { error } = await sb.from("asura_squad_members").insert({ squad: sid, ok: true });
+    if (error && error.code !== "23505") { showToast("Чатад орж чадсангүй: " + error.message); return false; }
+    mem.push({ squad: sid, uid, ok: true }); schedule(); return true;
   };
+  pushChatMessage = (text, img) => {
+    const t = activeThreadId || "";
+    if (!t.startsWith("squad_") || allowed(t.slice(6))) return send(text, img);
+    enter(t.slice(6)).then(ok => { if (ok) send(text, img); });
+  };
+  const openChat = openThread;
+  openThread = (id, ...rest) => { openChat(id, ...rest); if (ready && String(id).startsWith("squad_")) enter(id.slice(6)); };
   const box = document.createElement("div");
   document.getElementById("tab-squad").prepend(box);
   const draw = renderAll;
@@ -3319,7 +3330,7 @@ renderAll = () => { draw(); if ($("chatThreadView").style.display !== "none") re
   });
   // squad чатад шинэ дуудлага ирвэл сайт нээлттэй байгаа гишүүдэд мэдэгдэнэ
   const rung = new Set();
-  const listen = () => Object.values(db.squadChats || {}).flat().forEach(m => {
+  const listen = () => [...Object.values(db.squadChats || {}), ...Object.values(db.dms || {})].flat().forEach(m => {
     const f = !m.mine && fresh(m, 60000);
     if (!f || rung.has(f[1]) || call.style.display === "flex") return;
     rung.add(f[1]);
@@ -3526,21 +3537,70 @@ body{background:#111213!important}.app-header,#chatThreadView{background:#111213
   file.onchange = () => { if (file.files[0]) upload(file.files[0]); file.value = ""; };
 
   async function comments(id) {
-    const { data, error } = await sb().from("asura_comments").select("*").eq("post", id).order("created");
-    if (error) return showToast("Сэтгэгдэл ачаалж чадсангүй");
-    talk.innerHTML = `<div><b>Сэтгэгдэл</b><div class="rows">${data.map(c => `<p><b>${E(who(c.owner))}</b> ${E(c.text)} ${can(c.owner) ? `<a data-cdel="${c.id}" style="color:#ff6b6b">устгах</a>` : ""}</p>`).join("") || "<p>Сэтгэгдэл алга.</p>"}</div><form><input maxlength="300" placeholder="Сэтгэгдэл бичих…"><button class="btn sm">Илгээх</button></form></div>`;
-    talk.style.display = "flex";
+    const [c, pr] = await Promise.all([
+      sb().from("asura_comments").select("*").eq("post", id).order("created"),
+      sb().from("asura_items").select("owner,data").eq("kind", "profile")]);
+    if (c.error) return showToast("Сэтгэгдэл ачаалж чадсангүй");
+    const rows = c.data, who2 = Object.fromEntries((pr.data || []).map(r => [r.owner, clean({ ...r.data })]));
+    const l = rows.length ? await sb().from("asura_comment_likes").select("*").in("comment", rows.map(r => r.id)) : { data: [] };
+    let likes = l.data || [], parent = null, img = "";
+    const opened = new Set();
+    const av = u => { const p = who2[u] || {}; return `<span class="cav">${p.img ? `<img src="${E(p.img)}" alt="">` : E((p.name || "?")[0].toUpperCase())}</span>`; };
+    const nm = u => who2[u]?.name || "Тоглогч";
+    talk.innerHTML = `<div><header><b></b><button type="button" data-x aria-label="Хаах">✕</button></header><div class="rows"></div>
+      <div class="emo">${["😂", "🔥", "❤️", "👏", "😮", "😭", "💪", "🏆"].map(e => `<button type="button" data-emo="${e}">${e}</button>`).join("")}</div>
+      <div class="chip"></div><form>${av(me())}<div class="inp"><input maxlength="300" placeholder="Сэтгэгдэл нэмэх…"><button type="button" data-pic aria-label="Зураг">🖼</button><button type="submit" aria-label="Илгээх">➤</button></div></form></div>`;
+    const input = talk.querySelector("input"), box = talk.querySelector(".rows"), chip = talk.querySelector(".chip");
+    const pick = document.createElement("input"); pick.type = "file"; pick.accept = "image/*";
+    const one = (r, reply) => {
+      const mine = likes.some(x => x.comment === r.id && x.uid === me()), n = likes.filter(x => x.comment === r.id).length;
+      return `<div class="cm ${reply ? "re" : ""}">${av(r.owner)}<div class="body"><small>${E(nm(r.owner))}</small><div>${E(r.text)}</div>${r.img && /^data:image\//.test(r.img) ? `<img class="pic" src="${E(r.img)}" alt="">` : ""}
+        <div class="meta"><span>${new Date(r.created).toLocaleDateString("sv").slice(5)}</span><button data-re="${r.id}">Хариулах</button>${can(r.owner) ? `<button data-cdel="${r.id}">Устгах</button>` : ""}
+        <button class="hl ${mine ? "on" : ""}" data-clike="${r.id}">${mine ? "♥" : "♡"} ${n || ""}</button></div></div></div>`;
+    };
+    function paint() {
+      talk.querySelector("header b").textContent = rows.length + " сэтгэгдэл";
+      box.innerHTML = rows.filter(r => !r.parent).map(r => {
+        const kids = rows.filter(k => k.parent === r.id);
+        return one(r) + (kids.length ? (opened.has(r.id) ? kids.map(k => one(k, true)).join("") : "") + `<button class="more" data-open="${r.id}">── ${opened.has(r.id) ? "Нуух" : kids.length + " хариулт харах"}</button>` : "");
+      }).join("") || '<p class="none">Эхний сэтгэгдлийг бичээрэй.</p>';
+      const badge = list.querySelector(`[data-talk="${id}"] span`); if (badge) badge.textContent = rows.length;
+    }
+    const note = () => chip.innerHTML = (parent ? `<span>${E(nm(parent.owner))}-д хариулж байна</span>` : "") + (img ? `<img src="${img}" alt="">` : "") + (parent || img ? '<button type="button" data-cancel>✕</button>' : "");
+    pick.onchange = () => readImageFile(pick, data => { img = data; note(); });
     talk.querySelector("form").onsubmit = async e => {
-      e.preventDefault(); const text = e.target.querySelector("input").value.trim(); if (!text) return;
-      const r = await sb().from("asura_comments").insert({ post: id, text });
-      if (r.error) return showToast("Илгээж чадсангүй");
-      await comments(id); load();
+      e.preventDefault(); const text = input.value.trim(); if (!text && !img) return;
+      const row = { post: id, text }; if (parent) row.parent = parent.id; if (img) row.img = img;
+      input.value = "";
+      const r = await sb().from("asura_comments").insert(row).select("*");
+      if (r.error) { input.value = text; return showToast("Илгээж чадсангүй: " + r.error.message); }
+      rows.push(r.data[0]); if (parent) opened.add(parent.id); parent = null; img = ""; note(); paint();
     };
     talk.onclick = async e => {
       if (e.target === talk) return talk.style.display = "none";
-      const c = e.target.dataset.cdel; if (!c) return;
-      await sb().from("asura_comments").delete().eq("id", c); await comments(id); load();
+      const t = e.target.closest("button"); if (!t) return;
+      const d = t.dataset;
+      if ("x" in d) return talk.style.display = "none";
+      if ("pic" in d) return pick.click();
+      if ("cancel" in d) { parent = null; img = ""; return note(); }
+      if (d.emo) { input.value += d.emo; return; }
+      if (d.open) { opened.has(d.open) ? opened.delete(d.open) : opened.add(d.open); return paint(); }
+      if (d.re) { const r = rows.find(x => x.id === d.re); parent = r.parent ? rows.find(x => x.id === r.parent) : r; note(); return input.focus(); }
+      if (d.clike) {
+        const has = likes.some(x => x.comment === d.clike && x.uid === me()), q = sb().from("asura_comment_likes");
+        const r = await (has ? q.delete().eq("comment", d.clike).eq("uid", me()) : q.insert({ comment: d.clike }));
+        if (r.error) return showToast("Амжилтгүй");
+        likes = has ? likes.filter(x => !(x.comment === d.clike && x.uid === me())) : [...likes, { comment: d.clike, uid: me() }];
+        return paint();
+      }
+      if (d.cdel && await sure("Сэтгэгдлийг устгах уу?", "Устгах")) {
+        const r = await sb().from("asura_comments").delete().eq("id", d.cdel);
+        if (r.error) return showToast("Устгаж чадсангүй");
+        for (let i = rows.length - 1; i >= 0; i--) if (rows[i].id === d.cdel || rows[i].parent === d.cdel) rows.splice(i, 1);
+        paint();
+      }
     };
+    paint(); talk.style.display = "flex";
   }
   let busy = false;
   feed.addEventListener("click", async e => {
@@ -3704,6 +3764,155 @@ new MutationObserver(() => {
   body.querySelector(".card")?.insertAdjacentHTML("afterend", '<button class="x" id="pushBtn"><div><b>Мэдэгдэл асаах</b></div></button>');
   $("pushBtn").onclick = enable;
 }).observe($("sheet"), { childList: true });
+})();
+</script>
+<style>
+#pf{position:fixed;left:0;right:0;top:0;bottom:var(--nav,70px);z-index:450;background:#0c0d0f;overflow-y:auto;display:none;animation:pfin .2s ease-out}@keyframes pfin{from{transform:translateX(40px);opacity:0}}
+#pf header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;background:#0c0d0fee}
+#pf header button{background:none;border:0;color:#fff;font-size:30px;line-height:1;padding:0 6px}
+.cover{height:120px;background:linear-gradient(135deg,#31461a,#15181b) center/cover}
+.phead{padding:0 16px;text-align:center}.pav{width:96px;height:96px;margin:-48px auto 8px;border-radius:50%;border:3px solid #0c0d0f;box-shadow:0 0 0 2px #9be22d;background:#1f2225;display:grid;place-items:center;font-size:36px;font-weight:700;overflow:hidden;position:relative}.pav img,.who .av img,.reel em img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.phead h3{margin:4px 0}.phead small{color:#9aa0aa}.pnum{display:flex;justify-content:center;gap:38px;margin:16px 0}.pnum b{display:block;font-size:19px}.pnum span{font-size:12px;color:#9aa0aa}
+#pf .edit{width:100%;background:#26282c;border:0;border-radius:10px;color:#fff;padding:10px;font:600 14px Inter,sans-serif;margin-bottom:12px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;border-top:1px solid #23262a;padding-top:2px}.pgrid button{aspect-ratio:3/4;border:0;padding:0;background:#191a1c;position:relative;overflow:hidden;color:#fff}
+.pgrid img,.pgrid video{width:100%;height:100%;object-fit:cover;pointer-events:none}.pgrid em{position:absolute;left:6px;bottom:4px;font:700 12px Inter,sans-serif;text-shadow:0 1px 4px #000}
+#view{position:fixed;inset:0;z-index:600;background:#000;display:none;flex-direction:column;justify-content:center}#view img,#view video{width:100%;max-height:80%;object-fit:contain}#view p{padding:0 16px}
+#view button{position:absolute;top:calc(12px + env(safe-area-inset-top));left:14px;background:#0008;border:0;color:#fff;font-size:26px;border-radius:50%;width:42px;height:42px}
+.post .who,.reel .info b{cursor:pointer;pointer-events:auto}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, make = id => { const d = document.createElement("div"); d.id = id; document.body.append(d); return d; };
+  const pf = make("pf"), view = make("view"), sb = () => window.ASURA_SB;
+  const src = p => sb().storage.from("asura-media").getPublicUrl(p.media).data.publicUrl;
+  const pic = (u, name) => u && /^data:image\//.test(u) ? `<img src="${E(u)}" alt="">` : E((name || "?")[0].toUpperCase());
+  let items = [], seq = 0;
+
+  async function show(owner) {
+    const mine = ++seq;
+    const [a, b] = await Promise.all([
+      sb().from("asura_posts").select("*, asura_likes(uid)").eq("owner", owner).order("created", { ascending: false }),
+      sb().from("asura_items").select("data").eq("kind", "profile").eq("owner", owner)]);
+    if (mine !== seq) return;
+    if (a.error) return showToast("Профайл ачаалж чадсангүй");
+    items = a.data;
+    const p = clean({ ...(b.data?.[0]?.data || {}) }), name = p.name || "Тоглогч";
+    const squad = db.squads.find(s => s.owner === owner);
+    pf.innerHTML = `<header><button data-back aria-label="Буцах">‹</button><b>${E(name)}</b></header>
+      <div class="cover" ${p.bg ? `style="background-image:url('${p.bg}')"` : ""}></div>
+      <div class="phead"><div class="pav">${pic(p.img, name)}</div><h3>${E(name)}</h3>
+      <small>${E([p.role, p.rank, squad?.name].filter(Boolean).join(" · "))}</small>
+      <div class="pnum"><div><b>${items.length}</b><span>Пост</span></div><div><b>${items.reduce((n, x) => n + x.asura_likes.length, 0)}</b><span>Like</span></div><div><b>${squad ? squad.points || 0 : "—"}</b><span>Багийн оноо</span></div></div>
+      ${owner === window.ASURA_UID ? '<button class="edit" data-edit>Профайл засах</button>' : `<button class="edit" data-msg="${E(owner)}">Мессеж бичих</button>`}</div>
+      <div class="pgrid">${items.map((x, i) => `<button data-i="${i}">${x.kind === "video" ? `<video src="${E(src(x))}#t=0.1" preload="metadata" muted playsinline></video><em>▶ ${x.asura_likes.length}</em>` : `<img src="${E(src(x))}" alt="" loading="lazy">`}</button>`).join("")}</div>
+      ${items.length ? "" : '<p style="text-align:center;color:#9aa0aa;padding:30px">Пост алга.</p>'}`;
+    pf.style.display = "block"; pf.scrollTop = 0;
+  }
+  const hideView = () => { view.innerHTML = ""; view.style.display = "none"; };
+  const hide = () => { seq++; hideView(); pf.style.display = "none"; };
+  pf.onclick = e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if ("back" in t.dataset) return hide();
+    if (t.dataset.msg) { hide(); return window.openDM(t.dataset.msg); }
+    if ("edit" in t.dataset) { hide(); return document.getElementById("openSettingsBtn").click(); }
+    const x = items[t.dataset.i];
+    view.innerHTML = `<button aria-label="Хаах">‹</button>${x.kind === "video" ? `<video src="${E(src(x))}" controls autoplay playsinline loop></video>` : `<img src="${E(src(x))}" alt="">`}<p>${E(x.caption)}</p>`;
+    view.style.display = "flex"; view.querySelector("button").onclick = hideView;
+  };
+  document.querySelector("nav.bottom-nav").addEventListener("click", hide);
+
+  const feed = document.getElementById("feed"), list = feed.querySelector("#list");
+  list.addEventListener("click", async e => {
+    const who = e.target.closest(".who, .reel .info b"); if (!who || !sb()) return;
+    const id = who.closest(".post, .reel").querySelector("[data-like]").dataset.like;
+    const r = await sb().from("asura_posts").select("owner").eq("id", id);
+    if (r.data?.[0]) { list.querySelectorAll("video").forEach(v => v.pause()); show(r.data[0].owner); }
+  });
+  // пост, reel дээр жинхэнэ профайл зургийг харуулна
+  let busy = false;
+  new MutationObserver(async () => {
+    const todo = [...list.querySelectorAll(".post, .reel")].filter(c => !c.dataset.av);
+    if (busy || !todo.length || !sb()) return;
+    busy = true; todo.forEach(c => c.dataset.av = 1);
+    const [a, b] = await Promise.all([sb().from("asura_posts").select("id,owner").order("created", { ascending: false }).limit(30), sb().from("asura_items").select("owner,data").eq("kind", "profile")]);
+    const owners = Object.fromEntries((a.data || []).map(r => [r.id, r.owner])), imgs = Object.fromEntries((b.data || []).map(r => [r.owner, clean({ ...r.data }).img]));
+    todo.forEach(c => {
+      const img = imgs[owners[c.querySelector("[data-like]")?.dataset.like]], slot = c.querySelector(".who .av, em");
+      if (img && slot) slot.innerHTML = `<img src="${E(img)}" alt="">`;
+    });
+    busy = false;
+  }).observe(list, { childList: true });
+})();
+</script>
+<style>
+#talk>div{background:#fff!important;color:#111;height:68vh;max-height:68vh!important;padding:0 0 env(safe-area-inset-bottom)!important;animation:up .22s ease-out}
+#talk header{position:relative;text-align:center;padding:16px;flex:none}#talk header button{position:absolute;right:12px;top:10px;width:34px;height:34px;border:0;border-radius:50%;background:#f1f1f2;color:#111}
+#talk .rows{flex:1;min-height:0;padding:0 14px}.cm{display:flex;gap:10px;margin:14px 0}.cm.re{margin-left:44px}
+.cav{width:38px;height:38px;border-radius:50%;background:#e5e7e9;color:#333;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}.cm.re .cav{width:28px;height:28px}.cav img{width:100%;height:100%;object-fit:cover}
+.cm .body{flex:1;min-width:0;overflow-wrap:anywhere}.cm small{color:#86878b;font-weight:600}.cm .pic{max-width:65%;max-height:220px;border-radius:8px;margin-top:6px;display:block}
+.cm .meta{display:flex;gap:14px;align-items:center;margin-top:4px;font-size:12px;color:#86878b}.cm .meta button,#talk .more{background:none;border:0;color:#86878b;font:600 12px Inter,sans-serif;padding:4px 0}
+.cm .meta .hl{margin-left:auto;font-size:16px}.cm .meta .hl.on{color:#fe2c55}#talk .more{margin-left:48px}#talk .none{text-align:center;color:#86878b;padding:40px 0}
+#talk .emo{display:flex;justify-content:space-between;padding:6px 14px;border-top:1px solid #eee;flex:none}.emo button{background:none;border:0;font-size:24px;padding:0}
+#talk .chip{display:flex;gap:8px;align-items:center;padding:0 14px;font-size:12px;color:#86878b}.chip img{height:46px;border-radius:6px}.chip button{border:0;background:none;color:#111}
+#talk form{padding:8px 12px 12px;align-items:center;flex:none}.inp{flex:1;min-width:0;display:flex;align-items:center;background:#f1f1f2;border-radius:99px;padding-right:6px}
+#talk .inp input{background:none!important;color:#111!important}.inp button{background:none;border:0;font-size:20px;color:#fe2c55;padding:6px}
+</style>
+<style>
+#newDM{width:100%;margin:0 0 12px}
+#people{position:fixed;inset:0;z-index:900;background:#111213;display:none;flex-direction:column;padding:env(safe-area-inset-top) 14px 0}#people header{display:flex;align-items:center;gap:10px;padding:12px 0}#people header input{flex:1;min-width:0;background:#26282c;border:0;border-radius:99px;color:#fff;padding:12px 16px;font-size:16px}
+#people header button{background:none;border:0;color:#0a84ff;font-size:30px}#people .all{overflow-y:auto;flex:1}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, $ = id => document.getElementById(id);
+  const other = room => room.split("_").slice(1).find(u => u !== window.ASURA_UID);
+  const nameOf = u => window.ASURA_NAMES?.[u] || "Тоглогч";
+  const list = getThreads;
+  getThreads = () => {
+    const rooms = new Set(Object.keys(db.dms || {}));
+    if (String(activeThreadId).startsWith("dm_")) rooms.add(activeThreadId);
+    return [...list(), ...[...rooms].map(id => ({ id, name: nameOf(other(id)), sub: "Хувийн чат", messages: db.dms?.[id] || [] }))];
+  };
+  const send = pushChatMessage;
+  pushChatMessage = (text, img) => {
+    if (!String(activeThreadId).startsWith("dm_")) return send(text, img);
+    if (!text && !img) return;
+    db.dms = db.dms || {};
+    (db.dms[activeThreadId] ||= []).push({ sender: db.profile.name, mine: true, text, img: img || "", time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+    saveData(); renderThreadView();
+  };
+  window.openDM = uid => {
+    if (!window.ASURA_UID || uid === window.ASURA_UID) return;
+    $("people").style.display = "none"; switchTab("chat");
+    openThread("dm_" + [window.ASURA_UID, uid].sort().join("_"));
+  };
+  const box = document.createElement("div"); box.id = "people"; document.body.append(box);
+  box.innerHTML = '<header><button aria-label="Буцах">‹</button><input placeholder="Хүн хайх…"></header><div class="all"></div>';
+  const input = box.querySelector("input"), all = box.querySelector(".all");
+  let people = [];
+  const paint = () => {
+    const q = input.value.trim().toLowerCase();
+    all.innerHTML = people.filter(p => p.name.toLowerCase().includes(q)).map(p => {
+      const squad = db.squads.find(s => s.owner === p.owner || (s.members || []).some(m => m.name === p.name));
+      return `<button class="x" data-uid="${E(p.owner)}"><span class="av">${p.img ? `<img src="${E(p.img)}" alt="">` : E(p.name[0].toUpperCase())}</span><div><b>${E(p.name)}</b><small>${E(squad ? squad.name : "Squad хайж байна")}</small></div></button>`;
+    }).join("") || '<p class="item-sub">Хүн олдсонгүй.</p>';
+  };
+  input.oninput = paint;
+  box.onclick = e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.uid) return window.openDM(t.dataset.uid);
+    box.style.display = "none";
+  };
+  const btn = document.createElement("button"); btn.id = "newDM"; btn.className = "btn"; btn.textContent = "+ Шинэ чат";
+  $("chatListView").prepend(btn);
+  btn.onclick = async () => {
+    if (!window.ASURA_SB) return showToast("Эхлээд нэвтэрнэ үү");
+    const r = await ASURA_SB.from("asura_items").select("owner,data").eq("kind", "profile");
+    if (r.error) return showToast("Жагсаалт ачаалж чадсангүй");
+    people = r.data.filter(x => x.owner !== window.ASURA_UID).map(x => ({ ...clean({ ...x.data }), owner: x.owner })).filter(p => p.name);
+    window.ASURA_NAMES = { ...window.ASURA_NAMES, ...Object.fromEntries(people.map(p => [p.owner, p.name])) };
+    input.value = ""; paint(); box.style.display = "flex";
+  };
 })();
 </script>
 </body>
