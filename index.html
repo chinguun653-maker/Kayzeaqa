@@ -3962,7 +3962,7 @@ new MutationObserver(() => {
   $("openSettingsBtn").before(bell);
   const panel = document.createElement("div"); panel.id = "notes"; document.body.append(panel);
   const chat = document.querySelector('nav.bottom-nav [data-tab="chat"]');
-  const TEXT = { like: "таны постод like дарлаа", comment: "сэтгэгдэл бичлээ", follow: "таныг дагалаа", result: "тоглолтын дүн илгээлээ", mention: "таныг чатад дурдлаа", dm: "танд мессеж илгээлээ", join: "танай squad-д орох хүсэлт илгээлээ", scrim: "тоглох урилга илгээлээ" };
+  const TEXT = { like: "таны постод like дарлаа", comment: "сэтгэгдэл бичлээ", follow: "таныг дагалаа", result: "тоглолтын дүн илгээлээ", mention: "таныг чатад дурдлаа", invite: "таныг багтаа урьж байна", dm: "танд мессеж илгээлээ", join: "танай squad-д орох хүсэлт илгээлээ", scrim: "тоглох урилга илгээлээ" };
   let notes = [];
   const badge = (el, n) => { el.querySelector(".badge")?.remove(); if (n) el.insertAdjacentHTML("beforeend", `<span class="badge">${n > 9 ? "9+" : n}</span>`); };
   function counts() { bell.textContent = "🔔"; badge(bell, notes.filter(n => !n.seen).length); badge(chat, notes.filter(n => !n.seen && n.kind === "dm").length); }
@@ -3999,6 +3999,7 @@ new MutationObserver(() => {
     else if (t.dataset.note === "join") { panel.style.display = "none"; switchTab("squad"); }
     else if (t.dataset.note === "result") { panel.style.display = "none"; switchTab("arena"); }
     else if (t.dataset.note === "mention") { panel.style.display = "none"; switchTab("chat"); }
+    else if (t.dataset.note === "invite") { panel.style.display = "none"; switchTab("squad"); document.querySelector('nav.bottom-nav [data-tab="squad"]').click(); }
     else if (t.dataset.note === "scrim") { panel.style.display = "none"; switchTab("arena"); }
   };
   // чат нээхэд уншсанд тооцно
@@ -4250,6 +4251,49 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
     const find = new RegExp("@(" + names.join("|") + ")", "gi");
     document.querySelectorAll("#chatMessages .bb:not(.cc)").forEach(bb => bb.innerHTML = bb.innerHTML.replace(find, '<span class="at">@$1</span>'));
   };
+})();
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), E = escapeHtml, sb = () => window.ASURA_SB, me = () => window.ASURA_UID;
+  const low = v => String(v || "").trim().toLowerCase();
+  const box = document.createElement("div"); $("tab-squad").prepend(box);
+  $("addMemberBtn").textContent = "Урилга илгээх";
+  const title = $("addCard").querySelector("h3"); if (title) title.textContent = "Тоглогч урих";
+  let rows = [];
+  async function load() {
+    if (!sb() || !me() || me() === "-" || document.hidden) return;
+    rows = (await sb().from("asura_invites").select("*").eq("uid", me())).data || [];
+    box.innerHTML = rows.map(r => { const s = db.squads.find(q => q.id === r.squad); return s ? `<div class="card"><b>${E(s.name)}</b><p class="item-sub">Таныг багтаа урьж байна</p>
+      <button class="btn" data-yes="${E(r.squad)}">Зөвшөөрөх</button> <button class="btn secondary" data-no="${E(r.squad)}">Татгалзах</button></div>` : ""; }).join("");
+  }
+  box.onclick = async e => {
+    const { yes, no } = e.target.dataset; if (!yes && !no) return;
+    e.target.disabled = true;
+    const r = yes ? await sb().rpc("asura_accept", { sid: yes }) : await sb().from("asura_invites").delete().eq("squad", no).eq("uid", me());
+    if (r.error) showToast("Амжилтгүй: " + r.error.message); else if (yes) showToast("Багт орлоо");
+    load();
+  };
+  // ахлагч шууд нэмэхгүй, урилга илгээнэ
+  document.addEventListener("click", async e => {
+    if (!e.target.closest("#addMemberBtn") || !sb()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const s = db.squads.find(q => q.owner === me()), name = low($("memName").value);
+    if (!s) return showToast("Зөвхөн ахлагч урина");
+    const uid = Object.keys(window.ASURA_NAMES || {}).find(u => low(ASURA_NAMES[u]) === name);
+    if (!uid) return showToast("Бүртгэлтэй тоглогчийн нэрийг сонгоно уу");
+    const r = await sb().from("asura_invites").insert({ squad: s.id, uid });
+    if (r.error) return showToast(r.error.code === "23505" ? "Урилга аль хэдийн илгээсэн" : "Илгээж чадсангүй: " + r.error.message);
+    $("memName").value = ""; showToast("Урилга илгээлээ. Зөвшөөрвөл багт орно");
+  }, true);
+  const remove = window.removeMember;
+  window.removeMember = async id => {
+    const s = db.squads.find(q => q.id === db.joinedSquadId), uid = s?.members?.find(m => m.id === id)?.uid;
+    await remove(id);
+    if (uid && sb() && !s.members.some(m => m.id === id)) await sb().from("asura_squad_members").delete().eq("squad", s.id).eq("uid", uid);
+  };
+  document.querySelector('nav.bottom-nav [data-tab="squad"]').addEventListener("click", load);
+  setInterval(load, 20000); setTimeout(load, 3000);
 })();
 </script>
 </body>
