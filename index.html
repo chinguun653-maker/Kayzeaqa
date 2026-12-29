@@ -3340,6 +3340,36 @@ renderAll = () => { draw(); if ($("chatThreadView").style.display !== "none") re
   const draw = renderAll; renderAll = () => { draw(); listen(); };
 })();
 </script>
+<script>
+(() => {
+  const low = v => String(v || "").trim().toLowerCase();
+  // аль нэг squad-д байгаа буюу squad үүсгэсэн хүмүүс
+  window.ASURA_TAKEN = () => new Set(db.squads.flatMap(s => [window.ASURA_NAMES?.[s.owner], ...(s.members || []).map(m => m.name)]).filter(Boolean).map(low));
+  const block = e => { e.preventDefault(); e.stopImmediatePropagation(); showToast("Энэ тоглогч аль хэдийн squad-тай байна"); };
+  document.addEventListener("click", e => {
+    if (e.target.closest("#addMemberBtn") && ASURA_TAKEN().has(low(document.getElementById("memName").value))) block(e);
+  }, true);
+  const invite = window.invitePlayerToSquad;
+  if (invite) window.invitePlayerToSquad = (name, ...rest) => ASURA_TAKEN().has(low(name)) ? showToast("Энэ тоглогч аль хэдийн squad-тай байна") : invite(name, ...rest);
+
+  // ахлагч өөрийн багийн эхний гишүүн байна
+  let busy = false;
+  const draw = renderAll;
+  renderAll = () => {
+    draw();
+    const uid = window.ASURA_UID, me = db.profile.name;
+    if (busy || !uid || uid === "-" || !me) return;
+    const s = db.squads.find(q => q.owner === uid);
+    if (!s) return;
+    const list = s.members || [], at = list.findIndex(m => m.uid === uid || low(m.name) === low(me));
+    if (at === 0 && list[0].uid === uid && list[0].name === me) return;
+    if (at < 0 && list.length >= 10) return;
+    const mine = at < 0 ? { id: "m" + Date.now(), role: "", rank: "", img: "" } : list.splice(at, 1)[0];
+    s.members = [{ ...mine, uid, name: me }, ...list];
+    busy = true; saveData(); busy = false;
+  };
+})();
+</script>
 <style>
 .old-search{display:none!important}
 #addCard .row{display:contents}
@@ -3370,7 +3400,7 @@ renderAll = () => { draw(); if ($("chatThreadView").style.display !== "none") re
   // registered players, without yourself and people already in the squad
   const suggest = () => {
     const squad = db.squads.find(s => s.id === db.joinedSquadId) || db.squads[0];
-    const skip = new Set([db.profile.name, db.user, ...(squad?.members || []).map(m => m.name)].map(n => (n || "").toLowerCase()));
+    const skip = new Set([...window.ASURA_TAKEN(), db.profile.name, db.user, ...(squad?.members || []).map(m => m.name)].map(n => (n || "").toLowerCase()));
     const typed = $("memName").value.trim().toLowerCase();
     const names = [...new Set(db.accounts || [])].filter(n => n && !skip.has(n.toLowerCase()) && n.toLowerCase().includes(typed)).slice(0, 10);
     pick.innerHTML = names.map(n => `<button type="button" data-name="${E(n)}"><i>${E(n[0].toUpperCase())}</i>${E(n)}</button>`).join("");
@@ -3932,7 +3962,7 @@ new MutationObserver(() => {
   $("openSettingsBtn").before(bell);
   const panel = document.createElement("div"); panel.id = "notes"; document.body.append(panel);
   const chat = document.querySelector('nav.bottom-nav [data-tab="chat"]');
-  const TEXT = { like: "таны постод like дарлаа", comment: "сэтгэгдэл бичлээ", follow: "таныг дагалаа", result: "тоглолтын дүн илгээлээ", dm: "танд мессеж илгээлээ", join: "танай squad-д орох хүсэлт илгээлээ", scrim: "тоглох урилга илгээлээ" };
+  const TEXT = { like: "таны постод like дарлаа", comment: "сэтгэгдэл бичлээ", follow: "таныг дагалаа", result: "тоглолтын дүн илгээлээ", mention: "таныг чатад дурдлаа", dm: "танд мессеж илгээлээ", join: "танай squad-д орох хүсэлт илгээлээ", scrim: "тоглох урилга илгээлээ" };
   let notes = [];
   const badge = (el, n) => { el.querySelector(".badge")?.remove(); if (n) el.insertAdjacentHTML("beforeend", `<span class="badge">${n > 9 ? "9+" : n}</span>`); };
   function counts() { bell.textContent = "🔔"; badge(bell, notes.filter(n => !n.seen).length); badge(chat, notes.filter(n => !n.seen && n.kind === "dm").length); }
@@ -3968,6 +3998,7 @@ new MutationObserver(() => {
     if (t.dataset.note === "dm") { panel.style.display = "none"; window.openDM(t.dataset.actor); }
     else if (t.dataset.note === "join") { panel.style.display = "none"; switchTab("squad"); }
     else if (t.dataset.note === "result") { panel.style.display = "none"; switchTab("arena"); }
+    else if (t.dataset.note === "mention") { panel.style.display = "none"; switchTab("chat"); }
     else if (t.dataset.note === "scrim") { panel.style.display = "none"; switchTab("arena"); }
   };
   // чат нээхэд уншсанд тооцно
@@ -4178,6 +4209,47 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
   ["loginEmail", "signupEmail"].forEach(id => document.getElementById(id).placeholder = "Имэйл хаяг");
   const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
   for (let n; (n = walker.nextNode()); ) if (n.textContent.trim() === "ASURA") n.textContent = "";
+})();
+</script>
+<style>
+.convo-actions,#call,#ring,.mm .bb.cc a{display:none!important}
+#mention{display:none;gap:8px;overflow-x:auto;padding:6px 12px;flex:none}#mention button{flex:none;background:#26282c;border:0;border-radius:99px;color:#fff;padding:8px 14px;font:600 14px Inter,sans-serif}
+.at{font-weight:800;color:#9be22d}.mm.me .at{color:#fff;text-decoration:underline}
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), E = escapeHtml;
+  const input = $("chatText"), bar = document.createElement("div"); bar.id = "mention";
+  input.closest(".chat-composer").before(bar);
+  const room = () => String(activeThreadId);
+  const people = () => {
+    if (room().startsWith("dm_")) return [];
+    const s = db.squads.find(q => "squad_" + q.id === room());
+    const names = s ? [window.ASURA_NAMES?.[s.owner], ...(s.members || []).map(m => m.name)] : db.accounts || [];
+    const all = s || adminPanelVisible ? ["everyone"] : [];
+    return [...new Set([...all, ...names])].filter(n => n && n !== db.profile.name);
+  };
+  const suggest = () => {
+    const typed = input.value.match(/@([^@\s]*)$/);
+    const list = typed ? people().filter(n => n.toLowerCase().startsWith(typed[1].toLowerCase())).slice(0, 12) : [];
+    bar.innerHTML = list.map(n => `<button type="button" data-n="${E(n)}">@${E(n)}</button>`).join("");
+    bar.style.display = list.length ? "flex" : "none";
+  };
+  input.addEventListener("input", suggest);
+  bar.onclick = e => { const n = e.target.dataset.n; if (!n) return; input.value = input.value.replace(/@[^@\s]*$/, "@" + n + " "); suggest(); input.focus(); };
+  const send = pushChatMessage;
+  pushChatMessage = (text, img) => {
+    bar.style.display = "none";
+    if (room() === "global" && /@everyone/i.test(text || "") && !adminPanelVisible) return showToast("Нийтийн чатад @everyone-ийг зөвхөн админ ашиглана");
+    send(text, img);
+  };
+  const draw = renderThreadView;
+  renderThreadView = () => {
+    draw();
+    const names = ["everyone", ...people(), db.profile.name].filter(Boolean).sort((a, b) => b.length - a.length).map(n => E(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const find = new RegExp("@(" + names.join("|") + ")", "gi");
+    document.querySelectorAll("#chatMessages .bb:not(.cc)").forEach(bb => bb.innerHTML = bb.innerHTML.replace(find, '<span class="at">@$1</span>'));
+  };
 })();
 </script>
 </body>
