@@ -4347,6 +4347,8 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
     box.innerHTML = `<button class="back" data-x aria-label="Буцах">‹</button><h2>PLAYER<span>STATS</span></h2>
       <div class="photo">${pic(current.pic) ? `<img src="${current.pic}" alt="">` : E(current.name[0].toUpperCase())}</div><div class="slab">${E(current.name)}</div>
       ${row("Role", current.role)}${row("Hero", current.hero)}${row("Rank", current.rank)}<div class="sgrid">${row("OVR", current.ovr)}${row("MVP", current.mvp)}</div>${row("Нас", current.age)}
+      ${window.ASURA_VIDEO?.ok(current.video) ? `<video src="${E(ASURA_VIDEO.url(current.video))}" controls playsinline preload="metadata"></video>` : ""}
+      ${window.ASURA_SB && current.owner === window.ASURA_UID ? '<button class="btn secondary" data-vid>Highlight бичлэг нэмэх</button>' : ""}
       ${mine || adminPanelVisible ? '<button class="btn danger" data-del>Карт устгах</button>' : ""}
       ${!mine && current.owner ? '<button class="btn" data-msg>Мессеж бичих</button><button class="btn secondary" data-inv>Багтаа урих</button>' : ""}
       <p class="item-sub" style="text-align:center">OVR оноог rank-аас тооцно.</p>`;
@@ -4356,6 +4358,7 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
     const t = e.target.closest("button"); if (!t) return;
     const d = t.dataset;
     if ("x" in d) return box.style.display = "none";
+    if ("vid" in d) { box.style.display = "none"; return window.addAgentVideo(current.id); }
     if ("msg" in d) { box.style.display = "none"; return window.openDM(current.owner); }
     if ("del" in d && await sure("Картыг устгах уу?", "Устгах")) { box.style.display = "none"; return window.removeAgent(current.id); }
     if ("inv" in d) {
@@ -4383,6 +4386,65 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
     const o = new Option("Mythical Immortal " + Math.min(n, 9999) + "★"); rank.add(o); o.selected = true;
     setTimeout(() => { o.remove(); input.value = ""; input.style.display = "none"; }, 1500);
   }, true);
+})();
+</script>
+<style>
+#agentListContainer{display:block!important}
+.sc{margin-bottom:14px;border-radius:22px;overflow:hidden;background:#15181b;border:1px solid #2a2c2f}.sc.gold{border-color:#ffc53d;box-shadow:0 0 20px #ffc53d33}
+.sc .top{display:block;width:100%;height:230px;position:relative;border:0;padding:0;color:#fff;text-align:left;background:repeating-linear-gradient(115deg,#9be22d2b 0 24px,transparent 24px 70px),linear-gradient(150deg,#2c4710,#0b0d0a);font:inherit;cursor:pointer}
+.sc .top>img,.sc .top>video{width:100%;height:100%;object-fit:cover;pointer-events:none}.sc .top::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(#0000,#000e)}
+.sc .ini{position:absolute;inset:0;display:grid;place-items:center;font:700 110px Oswald,sans-serif;color:#9be22d44}
+.sc .ovr{position:absolute;z-index:1;top:10px;left:12px;background:#9be22d;color:#0c0d0f;border-radius:12px;padding:4px 12px;font:italic 700 28px Oswald,sans-serif}.sc.gold .ovr{background:#ffc53d}
+.sc .vid{position:absolute;z-index:1;top:12px;right:12px;background:#000a;border-radius:99px;padding:5px 12px;font:700 12px Inter,sans-serif}
+.sc .nm{position:absolute;z-index:1;left:16px;bottom:10px;right:16px;font:italic 700 34px/1.05 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}
+.sc .low{padding:12px 14px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{background:#26282c;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:600}
+.sc .low .btn,#stats video{width:100%;margin-top:10px}#stats video{max-height:60vh;background:#000;border-radius:14px}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, $ = id => document.getElementById(id), low = v => String(v || "").toLowerCase(), me = () => window.ASURA_UID;
+  const okVid = v => typeof v === "string" && /^[0-9a-f-]{36}\/[0-9a-z.-]+$/.test(v) && window.ASURA_SB;
+  const vurl = v => ASURA_SB.storage.from("asura-media").getPublicUrl(v).data.publicUrl;
+  window.ASURA_VIDEO = { ok: okVid, url: vurl };
+  const list = $("agentListContainer"), old = renderAgents;
+  window.invitePlayer = async (uid, name) => {
+    const s = db.squads.find(q => q.owner === me());
+    if (!s) return showToast("Зөвхөн squad-ийн ахлагч урилга илгээнэ");
+    if (window.ASURA_TAKEN?.().has(low(name))) return showToast("Энэ тоглогч аль хэдийн squad-тай байна");
+    const r = await ASURA_SB.from("asura_invites").insert({ squad: s.id, uid });
+    showToast(!r.error ? "Урилга илгээлээ" : r.error.code === "23505" ? "Урилга аль хэдийн илгээсэн" : "Илгээж чадсангүй: " + r.error.message);
+  };
+  renderAgents = () => {
+    old(); // дарааллыг (OVR, од) хэвээр авна
+    const captain = db.squads.some(q => q.owner === me());
+    const cards = [...list.querySelectorAll("[data-ag]")].map(t => ({ a: db.agents.find(x => x.id === t.dataset.ag), ovr: parseInt(t.querySelector(".ovr").textContent, 10) }));
+    if (!cards.length) return;
+    list.innerHTML = cards.map(({ a, ovr }) => {
+      const p = window.ASURA_PEOPLE?.[low(a.name)] || {}, pic = [a.img, p.img].find(u => /^data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(u || ""));
+      const media = pic ? `<img src="${pic}" alt="">` : okVid(a.video) ? `<video src="${E(vurl(a.video))}#t=0.1" preload="metadata" muted playsinline></video>` : `<span class="ini">${E(a.name[0].toUpperCase())}</span>`;
+      return `<div class="sc ${ovr >= 98 ? "gold" : ""}"><button type="button" class="top" data-ag="${E(a.id)}">${media}<span class="ovr">${ovr}</span>${a.video ? '<span class="vid">▶ Бичлэг</span>' : ""}<span class="nm">${E(a.name)}</span></button>
+        <div class="low"><div class="chips">${[a.role, a.rank || p.rank, p.hero].filter(Boolean).map(v => `<span>${E(v)}</span>`).join("")}</div>
+        ${captain && a.owner && a.owner !== me() ? `<button type="button" class="btn" data-ask="${E(a.id)}">Багтаа урих</button>` : ""}</div></div>`;
+    }).join("");
+  };
+  list.addEventListener("click", e => { const t = e.target.closest("[data-ask]"); if (!t) return; const a = db.agents.find(x => x.id === t.dataset.ask); invitePlayer(a.owner, a.name); });
+  // өөрийн карт дээр бичлэг нэмэх
+  const file = document.createElement("input"); file.type = "file"; file.accept = "video/*";
+  window.addAgentVideo = id => {
+    file.value = ""; file.onchange = async () => {
+      const f = file.files[0]; if (!f) return;
+      if (!f.type.startsWith("video/") || f.size > 30 * 1048576) return showToast("30MB-аас бага видео сонгоно уу");
+      showToast("Бичлэг байршуулж байна…");
+      const ext = { "video/quicktime": "mov", "video/webm": "webm" }[f.type] || "mp4", path = `${me()}/card-${Date.now()}.${ext}`, store = ASURA_SB.storage.from("asura-media");
+      const r = await store.upload(path, f, { contentType: f.type });
+      if (r.error) return showToast("Байршуулж чадсангүй: " + r.error.message);
+      const a = db.agents.find(x => x.id === id); if (!a) return;
+      if (okVid(a.video)) store.remove([a.video]);
+      a.video = path; saveData(); showToast("Бичлэг нэмэгдлээ");
+    };
+    file.click();
+  };
+  renderAll();
 })();
 </script>
 </body>
