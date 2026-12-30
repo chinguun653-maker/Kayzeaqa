@@ -4124,13 +4124,19 @@ new MutationObserver(() => {
     const d = document.createElement("div"); d.id = "dlg";
     d.innerHTML = `<form><i></i><b>Миний тоглогчийн мэдээлэл</b>
       <select name="role">${$("memRole").innerHTML}</select><select name="rank">${$("memRank").innerHTML}</select>
-      <input name="hero" maxlength="30" placeholder="Main hero"><input name="age" type="number" min="7" max="80" placeholder="Нас (заавал биш)">
+      <input name="stars" type="number" min="0" max="9999" inputmode="numeric" placeholder="Immortal од (жишээ: 235)"><input name="hero" maxlength="30" placeholder="Main hero"><input name="age" type="number" min="7" max="80" placeholder="Нас (заавал биш)">
       <button type="submit">Хадгалах</button><button type="button">Болих</button></form>`;
     const f = d.firstChild;
     ["role", "rank", "hero", "age"].forEach(k => { if (db.profile[k]) f.elements[k].value = db.profile[k]; });
+    const had = String(db.profile.rank || "").match(/^Mythical Immortal (\d+)★/);
+    if (had) { f.elements.rank.value = "Mythical Immortal"; f.elements.stars.value = had[1]; }
+    const toggle = () => f.elements.stars.style.display = f.elements.rank.value === "Mythical Immortal" ? "" : "none";
+    f.elements.rank.onchange = toggle; toggle();
     f.onsubmit = e => {
       e.preventDefault();
       ["role", "rank", "hero", "age"].forEach(k => db.profile[k] = f.elements[k].value.trim());
+      const n = parseInt(f.elements.stars.value, 10);
+      if (db.profile.rank === "Mythical Immortal" && n > 0) db.profile.rank += " " + Math.min(n, 9999) + "★";
       const me = (db.profile.name || "").toLowerCase();
       window.ASURA_PEOPLE = { ...window.ASURA_PEOPLE, [me]: { ...db.profile } };
       d.remove(); saveData(); showToast("Хадгаллаа");
@@ -4294,6 +4300,89 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
   };
   document.querySelector('nav.bottom-nav [data-tab="squad"]').addEventListener("click", load);
   setInterval(load, 20000); setTimeout(load, 3000);
+})();
+</script>
+<style>
+#agentListContainer{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pl{position:relative;aspect-ratio:2/3;border:2px solid #9be22d;border-radius:14px;overflow:hidden;padding:0;color:#fff;text-align:left;background:repeating-linear-gradient(120deg,#9be22d33 0 14px,transparent 14px 40px),linear-gradient(160deg,#24380f,#0b0d0a);font:inherit}
+.pl.gold{border-color:#ffc53d;box-shadow:0 0 18px #ffc53d44}.pl img{width:100%;height:100%;object-fit:cover}.pl::after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(#0000,#000f)}
+.pl .ini{position:absolute;inset:0;display:grid;place-items:center;font:700 80px Oswald,sans-serif;color:#9be22d55}
+.pl .ovr{position:absolute;z-index:1;left:8px;top:4px;font:italic 700 34px/1 Oswald,sans-serif;text-shadow:0 2px 6px #000}.pl .ovr small{display:block;font:700 10px Inter,sans-serif;text-transform:uppercase}
+.pl .nm{position:absolute;z-index:1;left:8px;right:8px;bottom:8px;text-align:center}.pl .nm b{display:block;font:italic 700 20px/1.1 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}.pl .nm span{font-size:10px;font-weight:700;color:#b6ee5c;text-transform:uppercase}
+#stats{position:fixed;inset:0;z-index:750;display:none;overflow-y:auto;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 30px;background:repeating-linear-gradient(115deg,#9be22d22 0 30px,transparent 30px 90px),linear-gradient(#10170a,#050604);animation:pfin .25s ease-out}
+#stats .back{background:#0008;border:0;color:#fff;border-radius:50%;width:40px;height:40px;font-size:22px}
+#stats h2{text-align:center;font:700 44px/1 Oswald,sans-serif;margin:4px 0 10px;color:#fff}#stats h2 span{color:#9be22d}
+#stats .photo{height:300px;display:grid;place-items:center;font:700 130px Oswald,sans-serif;color:#9be22d55}#stats .photo img{width:100%;height:100%;object-fit:cover;border-radius:12px}
+.slab{background:#000;font:italic 700 38px Oswald,sans-serif;text-transform:uppercase;text-align:center;padding:6px;margin:-30px 16px 10px;position:relative;transform:rotate(-2deg);border-left:6px solid #9be22d;overflow-wrap:anywhere}
+.srow{display:grid;grid-template-columns:90px 1fr;margin-bottom:6px;font:700 20px Oswald,sans-serif;text-transform:uppercase}.srow i{font-style:normal;background:#9be22d;color:#0c0d0f;padding:8px;font-size:13px;display:grid;place-items:center}.srow b{background:#f1f2ee;color:#111;padding:8px 12px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}#stats .btn{width:100%;margin-top:10px}
+#agentNew summary{list-style:none;background:#9be22d;color:#0c0d0f;border-radius:10px;padding:13px;text-align:center;font-weight:700}#agentNew summary::-webkit-details-marker{display:none}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, $ = id => document.getElementById(id), low = v => String(v || "").toLowerCase();
+  const RANK = { Warrior: 60, Elite: 64, Master: 68, Grandmaster: 72, Epic: 76, Legend: 80, Mythic: 85, "Mythical Honor": 89, "Mythical Glory": 94, "Mythical Immortal": 99 };
+  const info = a => {
+    const p = window.ASURA_PEOPLE?.[low(a.name)] || {}, rank = a.rank || p.rank;
+    return { ...a, rank, ovr: stars(rank) === null ? RANK[rank] || 60 : 95 + Math.min(4, Math.floor(stars(rank) / 100)), star: stars(rank) || 0, hero: p.hero, age: p.age, pic: a.img || p.img, mvp: db.matches.filter(m => low(m.mvp) === low(a.name)).length };
+  };
+  const stars = r => String(r || "").startsWith("Mythical Immortal") ? Number(String(r).match(/(\d+)★/)?.[1] || 0) : null;
+  const pic = u => typeof u === "string" && /^data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(u);
+  const box = document.createElement("div"); box.id = "stats"; document.body.append(box);
+  const list = $("agentListContainer"), more = document.createElement("details"); more.id = "agentNew";
+  more.innerHTML = "<summary>+ Өөрийн карт үүсгэх</summary>";
+  const h3 = $("postAgentBtn").closest(".card").querySelector("h3");
+  if (h3) { h3.before(more); while (more.nextElementSibling && more.nextElementSibling !== list) more.append(more.nextElementSibling); }
+  renderAgents = () => {
+    list.innerHTML = db.agents.map(info).sort((a, b) => b.ovr - a.ovr || b.star - a.star).map(a => `<button type="button" class="pl ${a.ovr >= 94 ? "gold" : ""}" data-ag="${E(a.id)}">
+      ${pic(a.pic) ? `<img src="${a.pic}" alt="">` : `<span class="ini">${E(a.name[0].toUpperCase())}</span>`}
+      <span class="ovr">${a.ovr}<small>${E(a.role)}</small></span><span class="nm"><b>${E(a.name)}</b><span>${E(a.rank || "")}</span></span></button>`).join("") || '<p class="hint">Одоогоор тоглогчийн карт алга.</p>';
+  };
+  let current;
+  list.addEventListener("click", e => {
+    const t = e.target.closest("[data-ag]"); if (!t) return;
+    current = info(db.agents.find(a => a.id === t.dataset.ag));
+    const mine = !window.ASURA_UID || current.owner === window.ASURA_UID || !current.owner;
+    const row = (k, v) => `<div class="srow"><i>${k}</i><b>${E(String(v || (v === 0 ? 0 : "—")))}</b></div>`;
+    box.innerHTML = `<button class="back" data-x aria-label="Буцах">‹</button><h2>PLAYER<span>STATS</span></h2>
+      <div class="photo">${pic(current.pic) ? `<img src="${current.pic}" alt="">` : E(current.name[0].toUpperCase())}</div><div class="slab">${E(current.name)}</div>
+      ${row("Role", current.role)}${row("Hero", current.hero)}${row("Rank", current.rank)}<div class="sgrid">${row("OVR", current.ovr)}${row("MVP", current.mvp)}</div>${row("Нас", current.age)}
+      ${mine || adminPanelVisible ? '<button class="btn danger" data-del>Карт устгах</button>' : ""}
+      ${!mine && current.owner ? '<button class="btn" data-msg>Мессеж бичих</button><button class="btn secondary" data-inv>Багтаа урих</button>' : ""}
+      <p class="item-sub" style="text-align:center">OVR оноог rank-аас тооцно.</p>`;
+    box.style.display = "block"; box.scrollTop = 0;
+  });
+  box.onclick = async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    const d = t.dataset;
+    if ("x" in d) return box.style.display = "none";
+    if ("msg" in d) { box.style.display = "none"; return window.openDM(current.owner); }
+    if ("del" in d && await sure("Картыг устгах уу?", "Устгах")) { box.style.display = "none"; return window.removeAgent(current.id); }
+    if ("inv" in d) {
+      const s = db.squads.find(q => q.owner === window.ASURA_UID);
+      if (!s) return showToast("Зөвхөн squad-ийн ахлагч урина");
+      if (window.ASURA_TAKEN?.().has(low(current.name))) return showToast("Энэ тоглогч аль хэдийн squad-тай байна");
+      const r = await ASURA_SB.from("asura_invites").insert({ squad: s.id, uid: current.owner });
+      showToast(!r.error ? "Урилга илгээлээ" : r.error.code === "23505" ? "Урилга аль хэдийн илгээсэн" : "Илгээж чадсангүй");
+    }
+  };
+  renderAll();
+})();
+</script>
+<script>
+(() => {
+  const rank = document.getElementById("agentRank"), input = document.createElement("input");
+  input.type = "number"; input.min = 0; input.max = 9999; input.className = "field"; input.placeholder = "Immortal од"; input.style.display = "none";
+  rank.after(input);
+  rank.addEventListener("change", () => input.style.display = rank.value.startsWith("Mythical Immortal") ? "" : "none");
+  // картыг нийтлэхийн өмнө одыг rank дээр залгана
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#postAgentBtn")) return;
+    const n = parseInt(input.value, 10);
+    if (rank.value !== "Mythical Immortal" || !(n > 0)) return;
+    const o = new Option("Mythical Immortal " + Math.min(n, 9999) + "★"); rank.add(o); o.selected = true;
+    setTimeout(() => { o.remove(); input.value = ""; input.style.display = "none"; }, 1500);
+  }, true);
 })();
 </script>
 </body>
