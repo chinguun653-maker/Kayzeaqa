@@ -4529,5 +4529,64 @@ background:repeating-linear-gradient(115deg,#ffffff0a 0 2px,transparent 2px 24px
   renderAll();
 })();
 </script>
+<style>
+#feed{background:#0c0d0f!important}
+#feed header{gap:4px}#feed header [data-mode]{border:0!important;border-radius:99px;padding:8px 22px;font-size:15px}#feed header [data-mode].on{background:#9be22d;color:#0c0d0f!important;text-shadow:none}
+#feed header #newPost{background:#1f2225;border-radius:50%;width:38px;height:38px;font-size:24px;display:grid;place-items:center}
+#stories{display:flex;gap:14px;overflow-x:auto;padding:4px 14px 12px;border-bottom:1px solid #1f2225}#stories button{flex:none;width:68px;background:none;border:0;color:#cfd2d6;font:12px Inter,sans-serif;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stories .av{display:grid!important;width:62px!important;height:62px!important;margin:0 auto 5px;border:2px solid #9be22d;padding:2px}#stories .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.post{background:#141517!important;margin:12px 10px!important;border:1px solid #24272b;border-radius:22px;overflow:hidden;animation:rise .35s ease-out}
+.post .who{padding:12px 14px!important}.post .who .av{border:2px solid #9be22d}.post .who small{font-size:12px}
+.post img:not(.av img),.post>video{width:100%;aspect-ratio:4/5;max-height:none!important;object-fit:cover!important;background:#000}
+.post .acts{padding:8px 10px 2px!important;gap:4px}.post .acts [data-rep],.post .acts [data-del]{margin-left:auto;opacity:.6}.post .acts [data-del]+[data-rep]{margin-left:0}
+.post>p{padding:2px 16px 4px!important;line-height:1.45}.post>p b{margin-right:6px}.post .more2{background:none;border:0;color:#85888d;font:13px Inter,sans-serif;padding:2px 16px 14px}
+.heart{position:fixed;z-index:460;font-size:90px;color:#ff2d55;pointer-events:none;transform:translate(-50%,-50%);animation:pop .7s ease-out forwards}@keyframes pop{30%{transform:translate(-50%,-50%) scale(1.3)}100%{opacity:0;transform:translate(-50%,-90%)}}
+.reel.wait::before{content:"";position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px;border-radius:50%;border:3px solid #fff3;border-top-color:#9be22d;animation:spin .8s linear infinite;z-index:3}@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+<script>
+(() => {
+  const list = document.querySelector("#feed #list");
+  let timer;
+  function stories() {
+    const posts = [...list.querySelectorAll(".post")], seen = new Map();
+    posts.forEach(p => { const n = p.querySelector(".who b").firstChild.textContent; if (!seen.has(n)) seen.set(n, p); });
+    document.getElementById("stories")?.remove();
+    if (!seen.size) return;
+    const row = document.createElement("div"); row.id = "stories";
+    seen.forEach((post, n) => {
+      const b = document.createElement("button"), av = post.querySelector(".who .av").cloneNode(true);
+      b.type = "button"; b.append(av, n); b.onclick = () => post.querySelector(".who").click(); row.append(b);
+    });
+    list.prepend(row);
+  }
+  function decorate() {
+    list.querySelectorAll(".post:not([data-ui])").forEach(post => {
+      post.dataset.ui = 1;
+      const cap = post.querySelector(":scope > p"), acts = post.querySelector(".acts"), name = post.querySelector(".who b").firstChild.textContent;
+      if (cap) { if (cap.textContent) { const b = document.createElement("b"); b.textContent = name; cap.prepend(b); acts.after(cap); } else cap.remove(); }
+      const more = document.createElement("button"); more.type = "button"; more.className = "more2"; more.textContent = "Сэтгэгдэл харах, бичих…";
+      more.onclick = () => post.querySelector("[data-talk]").click(); post.append(more);
+      const img = post.querySelector(":scope > img"); let last = 0;
+      if (img) img.onclick = e => {
+        if (Date.now() - last < 300) {
+          const like = post.querySelector("[data-like]"); if (!like.classList.contains("liked")) like.click();
+          const h = document.createElement("div"); h.className = "heart"; h.textContent = "♥"; h.style.left = e.clientX + "px"; h.style.top = e.clientY + "px";
+          document.body.append(h); setTimeout(() => h.remove(), 750);
+        }
+        last = Date.now();
+      };
+    });
+    list.querySelectorAll(".reel:not([data-ui])").forEach(reel => {
+      reel.dataset.ui = 1;
+      const v = reel.querySelector("video");
+      v.addEventListener("waiting", () => reel.classList.add("wait"));
+      ["playing", "canplay", "pause"].forEach(ev => v.addEventListener(ev, () => reel.classList.remove("wait")));
+    });
+    // профайл зураг хожуу ачаалагддаг тул түүхийг бага зэрэг хүлээж зурна
+    if (list.querySelector(".post") && !document.getElementById("stories")) { clearTimeout(timer); stories(); timer = setTimeout(() => { if (list.querySelector(".post")) stories(); }, 1200); }
+  }
+  new MutationObserver(decorate).observe(list, { childList: true });
+})();
+</script>
 </body>
 </html>
