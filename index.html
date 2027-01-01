@@ -4824,5 +4824,67 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
 #dlg form,#sheet>div{border-top:1px solid #ffffff1f}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<style>
+#roster{background:radial-gradient(80% 40% at 100% 0,color-mix(in srgb,var(--ac) 30%,transparent),transparent 70%),#0a0b0d!important;color:#fff!important}
+.rs-h{display:flex;align-items:center;gap:10px}.rs-h button{width:40px;height:40px;border-radius:50%;border:0;background:#ffffff1a;color:#fff;font-size:22px;flex:none}.rs-h .lg{width:48px;height:48px;border-radius:14px;overflow:hidden;background:#1f2225;display:grid;place-items:center;font-weight:800;flex:none}.rs-h img{width:100%;height:100%;object-fit:cover}
+.rs-h h2{margin:0;font:italic 700 24px/1.1 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}.rs-h small{color:#9aa0aa}
+.rs-t{display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff12;border-radius:99px;padding:4px;margin:14px 0}.rs-t button{border:0;background:none;color:#9aa0aa;border-radius:99px;padding:10px;font:700 14px Inter,sans-serif}.rs-t .on{background:var(--ac);color:#0c0d0f}
+.rp{position:relative;overflow:hidden;border:1px solid #ffffff1f;border-radius:18px;padding:0;color:#fff;background:linear-gradient(165deg,color-mix(in srgb,var(--ac) 22%,#15181b),#0d0e10);font:inherit;min-width:0}
+.rp>img,.rp>.ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rp>.ini{display:grid;place-items:center;font:700 54px Oswald,sans-serif;color:color-mix(in srgb,var(--ac) 55%,transparent)}
+.rp>span:last-child{position:absolute;left:0;right:0;bottom:0;padding:22px 6px 8px;background:linear-gradient(#0000,#000e);text-align:center}.rp b{display:block;font:italic 700 16px/1.1 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}.rp small{color:var(--ac);font-size:10px;font-weight:700;text-transform:uppercase}
+.rp.free{border:2px dashed #ffffff33;background:#ffffff08}.rp.free>.ini{font-size:34px;padding-bottom:18px}
+.m-cap{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.m-cap .rp{aspect-ratio:3/5}.m-cap .rp:first-child{grid-column:1/-1;aspect-ratio:4/3.6;border-color:#ffc53d}.m-cap .rp:first-child b{font-size:34px}
+.m-map{position:relative;height:520px;border-radius:24px;overflow:hidden;border:1px solid #ffffff1f;background:linear-gradient(45deg,#0000 47%,#3b82c455 47% 53%,#0000 53%),radial-gradient(circle at 8% 92%,#3b82c466,transparent 22%),radial-gradient(circle at 92% 8%,#c4453b66,transparent 22%),#14241a}
+.m-map::before{content:"";position:absolute;inset:14px;border:10px solid #ffffff14;border-radius:18px}.m-map .rp{position:absolute;width:88px;height:112px;transform:translate(-50%,-50%);box-shadow:0 8px 18px #000a}.m-map b{font-size:12px}
+.m-card{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}.m-card .rp{flex:0 0 76%;height:440px;scroll-snap-align:center}.m-card b{font-size:34px}.m-card small{font-size:13px}.m-card .rp>.ini{font-size:130px}
+</style>
+<script>
+(() => {
+  const E = escapeHtml, box = document.getElementById("roster"), low = v => String(v || "").toLowerCase();
+  const ok = u => /^data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(u || "");
+  const SPOTS = { EXP: [20, 20], Jungle: [36, 57], Mid: [55, 42], Gold: [80, 80], Roam: [64, 66] };
+  let mode = "cap", id;
+  try { mode = localStorage.getItem("asura_roster") || "cap"; } catch (e) {}
+  function draw() {
+    const s = db.squads.find(q => q.id === id); if (!s) return;
+    const members = s.members || [], who = m => window.ASURA_PEOPLE?.[low(m.name)] || {};
+    const rank = 1 + db.squads.filter(q => (q.points || 0) > (s.points || 0)).length;
+    const card = (m, style = "") => {
+      if (!m) return `<button type="button" class="rp free" data-free ${style}><span class="ini">+</span><span><small>Хоосон</small></span></button>`;
+      const p = who(m), img = [m.img, p.img].find(ok);
+      return `<button type="button" class="rp" data-player="${E(m.name)}" ${style}>${img ? `<img src="${img}" alt="">` : `<span class="ini">${E(m.name[0].toUpperCase())}</span>`}<span><b>${E(m.name)}</b><small>${E(p.role || m.role || "—")}</small></span></button>`;
+    };
+    let body;
+    if (mode === "map") {
+      const left = members.slice(0, 5), placed = {};
+      for (const role of Object.keys(SPOTS)) { const i = left.findIndex(m => (who(m).role || m.role) === role); if (i >= 0) placed[role] = left.splice(i, 1)[0]; }
+      body = `<div class="m-map">${Object.entries(SPOTS).map(([role, [x, y]]) => {
+        const m = placed[role] || left.shift(), at = `style="left:${x}%;top:${y}%"`;
+        return m ? card(m, at) : `<button type="button" class="rp free" data-free ${at}><span class="ini">+</span><span><small>${role}</small></span></button>`;
+      }).join("")}</div>`;
+    } else body = `<div class="m-${mode}">${Array.from({ length: 5 }, (_, i) => card(members[i])).join("")}</div>`;
+    box.innerHTML = `<div data-v></div><div class="rs-h"><button type="button" data-x aria-label="Буцах">‹</button><span class="lg">${ok(s.img) ? `<img src="${s.img}" alt="">` : E(s.name[0])}</span>
+      <div><h2>${E(s.name)}</h2><small>#${rank} · ${s.points || 0} оноо · ${s.wins}W ${s.losses}L</small></div></div>
+      <div class="rs-t">${[["cap", "Ахлагч"], ["map", "Map"], ["card", "Карт"]].map(([k, n]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}">${n}</button>`).join("")}</div>
+      ${body}${members.length > 5 ? `<p class="subs">Нөөц: ${members.slice(5).map(m => E(m.name)).join(", ")}</p>` : ""}
+      <button class="btn" data-page="${E(s.id)}">Squad хуудас үзэх</button>`;
+  }
+  new MutationObserver(() => {
+    if (box.querySelector(":scope > [data-v]")) return;
+    id = box.querySelector("[data-page]")?.dataset.page; if (id) draw();
+  }).observe(box, { childList: true });
+  box.addEventListener("click", e => {
+    const m = e.target.closest("[data-mode]");
+    if (m) { e.stopImmediatePropagation(); mode = m.dataset.mode; try { localStorage.setItem("asura_roster", mode); } catch (x) {} return draw(); }
+    if (!e.target.closest("[data-free]")) return;
+    e.stopImmediatePropagation();
+    const s = db.squads.find(q => q.id === id);
+    if (!s || (s.owner || window.ASURA_UID) !== window.ASURA_UID) return showToast("Зөвхөн ахлагч тоглогч урина");
+    box.style.display = "none"; db.joinedSquadId = s.id; saveData(); switchTab("squad");
+    document.querySelector(`#squadRows [data-squad="${s.id}"]`)?.click();
+    setTimeout(() => document.getElementById("addCard")?.scrollIntoView({ behavior: "smooth" }), 300);
+  }, true);
+})();
+</script>
 </body>
 </html>
