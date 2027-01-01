@@ -4828,7 +4828,7 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
 #roster{background:radial-gradient(80% 40% at 100% 0,color-mix(in srgb,var(--ac) 30%,transparent),transparent 70%),#0a0b0d!important;color:#fff!important}
 .rs-h{display:flex;align-items:center;gap:10px}.rs-h button{width:40px;height:40px;border-radius:50%;border:0;background:#ffffff1a;color:#fff;font-size:22px;flex:none}.rs-h .lg{width:48px;height:48px;border-radius:14px;overflow:hidden;background:#1f2225;display:grid;place-items:center;font-weight:800;flex:none}.rs-h img{width:100%;height:100%;object-fit:cover}
 .rs-h h2{margin:0;font:italic 700 24px/1.1 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}.rs-h small{color:#9aa0aa}
-.rs-t{display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff12;border-radius:99px;padding:4px;margin:14px 0}.rs-t button{border:0;background:none;color:#9aa0aa;border-radius:99px;padding:10px;font:700 14px Inter,sans-serif}.rs-t .on{background:var(--ac);color:#0c0d0f}
+.rs-t{display:grid;grid-template-columns:repeat(2,1fr);background:#ffffff12;border-radius:99px;padding:4px;margin:14px 0}.rs-t button{border:0;background:none;color:#9aa0aa;border-radius:99px;padding:10px;font:700 14px Inter,sans-serif}.rs-t .on{background:var(--ac);color:#0c0d0f}
 .rp{position:relative;overflow:hidden;border:1px solid #ffffff1f;border-radius:18px;padding:0;color:#fff;background:linear-gradient(165deg,color-mix(in srgb,var(--ac) 22%,#15181b),#0d0e10);font:inherit;min-width:0}
 .rp>img,.rp>.ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rp>.ini{display:grid;place-items:center;font:700 54px Oswald,sans-serif;color:color-mix(in srgb,var(--ac) 55%,transparent)}
 .rp>span:last-child{position:absolute;left:0;right:0;bottom:0;padding:22px 6px 8px;background:linear-gradient(#0000,#000e);text-align:center}.rp b{display:block;font:italic 700 16px/1.1 Oswald,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}.rp small{color:var(--ac);font-size:10px;font-weight:700;text-transform:uppercase}
@@ -4842,9 +4842,26 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
 (() => {
   const E = escapeHtml, box = document.getElementById("roster"), low = v => String(v || "").toLowerCase();
   const ok = u => /^data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(u || "");
-  const SPOTS = { EXP: [20, 20], Jungle: [36, 57], Mid: [55, 42], Gold: [80, 80], Roam: [64, 66] };
+  const SPOTS = { EXP: [13, 27], Jungle: [31, 51], Mid: [54, 46], Gold: [82, 84], Roam: [55, 83] };
+  // Land of Dawn: EXP дээд замаар, Gold доод замаар, Mid диагональ, гол нь Mid-ийг хөндлөн огтолно
+  const dot = (x, y, c) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${c}" stroke="#fff" stroke-width=".4"/>`;
+  const B = "#3aa0ff", R = "#ff4d4d";
+  const MAP = `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect width="100" height="100" fill="#1d3a26"/>
+    <path d="M4 4L96 96" stroke="#2f7fa8" stroke-width="11" stroke-linecap="round" opacity=".75"/>
+    <g fill="none" stroke="#b9a172" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+      <path d="M10 90V22Q10 10 22 10H90"/><path d="M10 90H78Q90 90 90 78V10"/><path d="M10 90L90 10"/></g>
+    <g fill="#0f2417" stroke="#6da05a" stroke-width=".6"><circle cx="25" cy="44" r="4"/><circle cx="33" cy="60" r="4"/><circle cx="40" cy="25" r="4"/>
+      <circle cx="75" cy="56" r="4"/><circle cx="67" cy="40" r="4"/><circle cx="60" cy="75" r="4"/></g>
+    <g fill="#12303f" stroke="#ffc53d" stroke-width=".8"><circle cx="31" cy="31" r="7"/><circle cx="69" cy="69" r="7"/></g>
+    <g fill="#ffc53d" font-size="3.6" font-weight="700" text-anchor="middle" font-family="sans-serif"><text x="31" y="32.3">LORD</text><text x="69" y="70.3">TURTLE</text></g>
+    ${[[10, 68], [10, 46], [10, 28], [24, 76], [34, 66], [42, 58], [28, 90], [46, 90], [66, 90]].map(([x, y]) => dot(x, y, B)).join("")}
+    ${[[90, 32], [90, 54], [90, 72], [76, 24], [66, 34], [58, 42], [72, 10], [54, 10], [34, 10]].map(([x, y]) => dot(x, y, R)).join("")}
+    <circle cx="10" cy="90" r="8" fill="${B}"/><circle cx="90" cy="10" r="8" fill="${R}"/>
+    <g fill="#fff" font-size="4" font-weight="700" font-family="sans-serif" opacity=".85"><text x="38" y="7">EXP LANE</text><text x="36" y="97">GOLD LANE</text></g>
+  </svg>`;
   let mode = "cap", id;
-  try { mode = localStorage.getItem("asura_roster") || "cap"; } catch (e) {}
+  try { mode = localStorage.getItem("asura_roster") === "map" ? "map" : "cap"; } catch (e) {}
   function draw() {
     const s = db.squads.find(q => q.id === id); if (!s) return;
     const members = s.members || [], who = m => window.ASURA_PEOPLE?.[low(m.name)] || {};
@@ -4858,14 +4875,14 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
     if (mode === "map") {
       const left = members.slice(0, 5), placed = {};
       for (const role of Object.keys(SPOTS)) { const i = left.findIndex(m => (who(m).role || m.role) === role); if (i >= 0) placed[role] = left.splice(i, 1)[0]; }
-      body = `<div class="m-map">${Object.entries(SPOTS).map(([role, [x, y]]) => {
+      body = `<div class="m-map">${MAP}${Object.entries(SPOTS).map(([role, [x, y]]) => {
         const m = placed[role] || left.shift(), at = `style="left:${x}%;top:${y}%"`;
         return m ? card(m, at) : `<button type="button" class="rp free" data-free ${at}><span class="ini">+</span><span><small>${role}</small></span></button>`;
       }).join("")}</div>`;
     } else body = `<div class="m-${mode}">${Array.from({ length: 5 }, (_, i) => card(members[i])).join("")}</div>`;
     box.innerHTML = `<div data-v></div><div class="rs-h"><button type="button" data-x aria-label="Буцах">‹</button><span class="lg">${ok(s.img) ? `<img src="${s.img}" alt="">` : E(s.name[0])}</span>
       <div><h2>${E(s.name)}</h2><small>#${rank} · ${s.points || 0} оноо · ${s.wins}W ${s.losses}L</small></div></div>
-      <div class="rs-t">${[["cap", "Ахлагч"], ["map", "Map"], ["card", "Карт"]].map(([k, n]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}">${n}</button>`).join("")}</div>
+      <div class="rs-t">${[["cap", "Ахлагч"], ["map", "Map"]].map(([k, n]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}">${n}</button>`).join("")}</div>
       ${body}${members.length > 5 ? `<p class="subs">Нөөц: ${members.slice(5).map(m => E(m.name)).join(", ")}</p>` : ""}
       <button class="btn" data-page="${E(s.id)}">Squad хуудас үзэх</button>`;
   }
@@ -4886,5 +4903,9 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
   }, true);
 })();
 </script>
+<style>
+.m-map{height:auto!important;aspect-ratio:1;background:#1d3a26!important;border-radius:18px!important}.m-map::before{display:none}.m-map svg{position:absolute;inset:0;width:100%;height:100%}
+.m-map .rp{width:19%!important;height:22%!important;border-radius:12px;border-color:#3aa0ff}.m-map .rp.free{background:#000a;border-color:#ffffff88}.m-map .rp>span:last-child{padding:10px 2px 3px}.m-map b{font-size:10px!important}.m-map small{font-size:8px!important}.m-map .rp>.ini{font-size:28px!important;padding-bottom:10px}
+</style>
 </body>
 </html>
