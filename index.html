@@ -4985,5 +4985,44 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
   setInterval(load, 30000); setTimeout(load, 3000); renderAll();
 })();
 </script>
+<style>
+#tab-home .hero{padding:22px 18px!important}#tab-home .hero h1{font-size:28px!important;margin:8px 0}#tab-home .hero p{display:none}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.quick button{border:1px solid #ffffff14;border-radius:18px;background:#ffffff0a;color:#fff;padding:14px 4px;font:700 12px Inter,sans-serif}.quick span{display:block;font-size:24px;margin-bottom:6px}
+.htabs{display:grid;grid-template-columns:repeat(4,1fr);background:#ffffff0f;border-radius:99px;padding:4px;margin-bottom:4px}.htabs button{border:0;background:none;color:#9aa0aa;border-radius:99px;padding:10px 2px;font:700 13px Inter,sans-serif}.htabs .on{background:var(--ac);color:#0c0d0f}
+#tab-home .hp>.h:first-child{margin-top:14px}#extra .sec1,#extra .sec2,#extra .sec3{display:none}#extra.show-rank .sec2,#extra.show-rank .sec3{display:block}#extra.show-rank .sec0{display:none}#extra.show-match .sec1{display:block}
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), home = $("tab-home"), hero = home.querySelector(".hero");
+  const make = (cls, html = "") => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; };
+  const old = [...home.children].filter(el => el !== hero);
+  const extra = $("extra"), rules = $("rules"), cups = $("homeCups"), count = $("count"), rank = $("homeRank").previousElementSibling;
+  const news = old.find(el => el.classList.contains("h") && el.textContent.includes("Мэдээ")), newsCard = news?.nextElementSibling;
+  const foot = old.find(el => el.textContent.startsWith("Фэнүүдийн"));
+  const quick = make("quick", [["squad", "👥", "Миний squad"], ["arena", "⚔️", "Тоглолт"], ["agents", "🎯", "Free agents"]].map(([to, icon, name]) => `<button type="button" data-to="${to}"><span>${icon}</span>${name}</button>`).join(""));
+  quick.onclick = e => { const b = e.target.closest("[data-to]"); if (b) switchTab(b.dataset.to); };
+  const tabs = make("htabs", '<button data-p="match">Тоглолт</button><button data-p="cup">Тэмцээн</button><button data-p="rank">Чансаа</button><button data-p="info">Мэдээ</button>');
+  const holder = make("hp"), matchP = make("hp"), cupP = make("hp"), rankP = make("hp"), infoP = make("hp");
+  old.forEach(el => el.style.display = "none");
+  const show = (el, into) => { if (!el) return; el.style.display = ""; into.append(el); };
+  show(count, matchP); show(cups, cupP); show(rank, rankP); show(news, infoP); show(newsCard, infoP); show(rules, infoP);
+  hero.after(quick, tabs, matchP, cupP, rankP, infoP);
+  extra.style.display = "";
+  const sections = () => { let n = -1; [...extra.children].forEach(el => { if (el.classList.contains("h")) n++; el.classList.remove("sec0", "sec1", "sec2", "sec3"); el.classList.add("sec" + Math.max(n, 0)); }); };
+  new MutationObserver(sections).observe(extra, { childList: true }); sections();
+  const panels = { match: matchP, cup: cupP, rank: rankP, info: infoP };
+  function pick(p) {
+    Object.entries(panels).forEach(([k, el]) => el.style.display = k === p ? "" : "none");
+    [...tabs.children].forEach(b => b.classList.toggle("on", b.dataset.p === p));
+    // хуваарь, шилдэг нь "Тоглолт"-д, таамаглагч, season нь "Чансаа"-нд
+    extra.className = p === "rank" ? "show-rank" : "show-match";
+    extra.style.display = p === "match" || p === "rank" ? "" : "none";
+    if (p === "match" || p === "rank") panels[p].append(extra);
+  }
+  tabs.onclick = e => { if (e.target.dataset.p) pick(e.target.dataset.p); };
+  if (foot) { foot.style.display = ""; home.append(foot); }
+  pick("match");
+})();
+</script>
 </body>
 </html>
