@@ -4902,5 +4902,88 @@ nav.bottom-nav button{border-radius:20px!important;padding-top:8px!important;pad
 .m-map .rp>span:last-child{top:100%;bottom:auto;left:-9px;right:-9px;padding:2px 0 0!important;background:none!important;text-shadow:0 1px 3px #000,0 0 6px #000}
 .m-map .rp.free{border:2px dashed #fff!important;background:#000a!important}.m-map .rp.free>.ini{font-size:22px!important}
 </style>
+<style>#extra .card{margin-bottom:12px}#extra .vb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#extra .vb button{position:relative;overflow:hidden;border:1px solid #ffffff22;border-radius:14px;background:#ffffff0a;color:#fff;padding:12px 6px;font:700 14px Inter,sans-serif}
+#extra .vb .me{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 22%,transparent)}#extra .vb small{display:block;color:#9aa0aa;font-weight:400}#extra .row2{display:flex;justify-content:space-between;gap:10px;padding:6px 0}#extra .btn{margin:8px 6px 0 0}</style>
+<script>
+(() => {
+  const E = escapeHtml, $ = id => document.getElementById(id), sb = () => window.ASURA_SB, me = () => window.ASURA_UID;
+  const box = document.createElement("div"); box.id = "extra"; (document.getElementById("rules") || document.querySelector("#tab-home .hero")).after(box);
+  const data = () => ({ sched: [], seasons: [], season: 1, ...(db.bracket || {}) });
+  const put = p => { db.bracket = { ...(db.bracket || {}), ...p }; saveData(); };
+  const team = id => db.squads.find(s => s.id === id), nm = id => team(id)?.name || "Тарсан squad";
+  const when = t => new Date(t).toLocaleString("sv").slice(5, 16).replace("-", "/");
+  let votes = [], reel = null;
+  async function load() {
+    if (!sb() || !me() || me() === "-" || document.hidden) return;
+    const [v, p] = await Promise.all([sb().from("asura_votes").select("*"),
+      sb().from("asura_posts").select("caption,media,owner,asura_likes(uid)").order("created", { ascending: false }).limit(40)]);
+    votes = v.data || [];
+    reel = (p.data || []).filter(x => x.media?.includes("/reel-")).sort((a, b) => b.asura_likes.length - a.asura_likes.length)[0] || null;
+    draw();
+  }
+  function draw() {
+    const d = data(), admin = adminPanelVisible;
+    const week = new Date(Date.now() - 7 * 864e5).toLocaleDateString("sv").replaceAll("-", ".");
+    const recent = db.matches.filter(m => (m.date || "") >= week), mvp = {}, pts = {};
+    recent.forEach(m => { if (m.mvp) mvp[m.mvp] = (mvp[m.mvp] || 0) + 1; pts[m.winId] = (pts[m.winId] || 0) + (m.pts || 1); });
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
+    const bm = top(mvp), bt = top(pts);
+    const line = (k, v) => `<div class="row2"><span class="item-sub">${k}</span><b>${E(v)}</b></div>`;
+    const fans = {};
+    d.sched.filter(m => m.winner).forEach(m => votes.filter(v => v.match === m.id && v.pick === m.winner).forEach(v => fans[v.uid] = (fans[v.uid] || 0) + 1));
+    const matches = d.sched.filter(m => !m.winner && team(m.a) && team(m.b)).sort((a, b) => a.ts - b.ts);
+    box.innerHTML = `<div class="h">Тоглолтын хуваарь</div>` + (matches.map(m => {
+      const open = m.ts > Date.now(), mine = votes.find(v => v.match === m.id && v.uid === me())?.pick;
+      const side = id => `<button type="button" class="${mine === id ? "me" : ""}" data-vote="${id}" data-m="${m.id}" ${open ? "" : "disabled"}>${E(nm(id))}<small>${votes.filter(v => v.match === m.id && v.pick === id).length} санал</small></button>`;
+      return `<div class="card"><b>${when(m.ts)}</b> <span class="item-sub">${open ? "Хэн хожих вэ? Таагаарай" : "Тоглолт эхэлсэн"}</span><div class="vb">${side(m.a)}${side(m.b)}</div>
+        <button type="button" class="btn secondary sm" data-cal="${m.id}">📅 Календарьт нэмэх</button>${admin ? [m.a, m.b].map(id => `<button type="button" class="btn sm" data-win="${id}" data-m="${m.id}">${E(nm(id))} хожсон</button>`).join("") + `<button type="button" class="btn danger sm" data-del="${m.id}">Устгах</button>` : ""}</div>`;
+    }).join("") || '<p class="item-sub">Товлосон тоглолт алга.</p>') + (admin ? '<button type="button" class="btn" data-new>+ Тоглолт товлох</button>' : "") +
+    `<div class="h">Долоо хоногийн шилдэг</div><div class="card">${line("Баг", bt ? `${nm(bt[0])} · +${bt[1]}` : "—")}${line("MVP", bm ? `${bm[0]} · ${bm[1]}` : "—")}${line("Reel", reel ? `${window.ASURA_NAMES?.[reel.owner] || "Тоглогч"} · ♥ ${reel.asura_likes.length}` : "—")}</div>
+    <div class="h">Шилдэг таамаглагчид</div><div class="card">${Object.entries(fans).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([u, n], i) => line(`#${i + 1} ${E(window.ASURA_NAMES?.[u] || "Тоглогч")}`, n + " зөв")).join("") || '<p class="item-sub">Одоогоор алга.</p>'}</div>
+    <div class="h">Season ${d.season}</div><div class="card">${d.seasons.map(s => line("Season " + s.n, "🏆 " + s.champion)).join("") || '<p class="item-sub">Энэ season-ий аварга хараахан тодроогүй.</p>'}${admin ? '<button type="button" class="btn danger" data-season>Season дуусгах</button>' : ""}</div>`;
+  }
+  box.onclick = async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    const k = t.dataset, d = data(), m = d.sched.find(x => x.id === k.m || x.id === k.cal || x.id === k.del);
+    if (k.vote) {
+      if (!sb()) return showToast("Эхлээд нэвтэрнэ үү");
+      await sb().from("asura_votes").delete().eq("match", m.id).eq("uid", me());
+      const r = await sb().from("asura_votes").insert({ match: m.id, pick: k.vote });
+      if (r.error) showToast("Санал өгөх хугацаа дууссан эсвэл алдаа гарлаа");
+      return load();
+    }
+    if (k.cal) {
+      const z = ms => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, "");
+      const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:ASURA", "BEGIN:VEVENT", "UID:" + m.id, "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(m.ts), "DTEND:" + z(m.ts + 36e5), `SUMMARY:ASURA ${nm(m.a)} vs ${nm(m.b)}`, "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:ASURA", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "asura.ics"; document.body.append(a); a.click(); return a.remove();
+    }
+    if (!adminPanelVisible) return;
+    if ("new" in k) {
+      const pickTeam = async title => { const v = await ask({ title: title + " (багийн нэр)", ok: "Үргэлжлүүлэх" }); if (v === null) return null; const s = db.squads.find(q => q.name.toLowerCase() === v.trim().toLowerCase()); if (!s) showToast("Ийм нэртэй squad алга"); return s; };
+      const a = await pickTeam("Эхний баг"); if (!a) return;
+      const b = await pickTeam("Нөгөө баг"); if (!b || a.id === b.id) return;
+      const at = await ask({ title: "Өдөр, цаг", type: "datetime-local", ok: "Товлох" }); if (!at) return;
+      return put({ sched: [...d.sched.slice(-30), { id: "v" + Date.now(), a: a.id, b: b.id, ts: new Date(at).getTime() }] });
+    }
+    if (k.del && await sure("Тоглолтыг устгах уу?", "Устгах")) return put({ sched: d.sched.filter(x => x.id !== m.id) });
+    if (k.win && await sure(nm(k.win) + " хожсон гэж бүртгэх үү?", "Бүртгэх")) {
+      const w = team(k.win), l = team(k.win === m.a ? m.b : m.a); if (!w || !l) return;
+      const p = matchPoints(w, l);
+      db.matches.unshift({ id: "m" + m.id, winId: w.id, loseId: l.id, winName: w.name, loseName: l.name, pts: p, date: new Date().toLocaleDateString("sv").replaceAll("-", ".") });
+      w.wins++; w.points = (w.points || 0) + p; l.losses++; l.points = (l.points || 0) - p;
+      return put({ sched: d.sched.map(x => x.id === m.id ? { ...x, winner: w.id } : x) });
+    }
+    if ("season" in k) {
+      const best = [...db.squads].sort((a, b) => (b.points || 0) - (a.points || 0))[0];
+      if (!best || !await sure(`Season ${d.season}-ийг дуусгах уу? Оноо, хожил, тоглолтын түүх тэглэгдэнэ. Аварга: ${best.name}`, "Дуусгах")) return;
+      db.matches = []; db.squads.forEach(s => { s.points = 0; s.wins = 0; s.losses = 0; });
+      return put({ season: d.season + 1, seasons: [{ n: d.season, champion: best.name }, ...d.seasons].slice(0, 24) });
+    }
+  };
+  const before = renderAll; renderAll = () => { before(); draw(); };
+  document.querySelector('nav.bottom-nav [data-tab="home"]').addEventListener("click", load);
+  setInterval(load, 30000); setTimeout(load, 3000); renderAll();
+})();
+</script>
 </body>
 </html>
